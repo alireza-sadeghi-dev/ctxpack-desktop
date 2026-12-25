@@ -1,1 +1,44 @@
-/target
+# Cargo.lock is committed on purpose: this is an application.
+
+# Rust build output
+/target/
+**/*.rs.bk
+*.pdb
+
+# Release artifacts (publish them through GitHub Releases)
+/dist/
+*.exe
+*.dll
+
+# IDEs and editors
+.idea/
+.vscode/
+*.iml
+*.swp
+*.swo
+*~
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+*:Zone.Identifier
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+
+# Logs and temporary files
+*.log
+*.tmp
+*.bak
+/tmp/
+
+# Local AI tooling (.opencode/opencode.jsonc stays tracked)
+.agents/
+skills-lock.json
+.opencode/node_modules/
