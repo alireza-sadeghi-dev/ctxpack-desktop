@@ -21,9 +21,9 @@ bash scripts/dev-setup.sh
 Skills only:
 
 ```bash
-npx -y skills experimental_install                                   # restore from skills-lock.json
-npx -y skills add slint-ui/ai-plugins --skill slint -a opencode -y   # install again from scratch
-npx -y skills update                                                 # update, then commit skills-lock.json
+npx -y skills@1.12.2 install --frozen-lockfile -a opencode                                  # restore from skills-lock.json
+npx -y skills@1.12.2 add https://github.com/slint-ui/ai-plugins/tree/c2991ef3275c01ff92e74e44fecd623ec6aca621 --skill slint -a opencode -y  # install again from scratch
+npx -y skills@1.12.2 update                                                                # update, then commit skills-lock.json
 ```
 
 ## Daily commands

@@ -1,5 +1,5 @@
 use super::path::{normalize_tar_path, parse_z_paths};
-use super::{ReadResult, Source};
+use super::{ReadResult, Source, SourceKind};
 use anyhow::{Context, Result, anyhow, bail};
 use std::io::{Read, Write};
 use std::path::Path;
@@ -159,9 +159,71 @@ impl Source {
         Ok(result)
     }
 
+    fn git_command(&self) -> std::process::Command {
+        const GIT_ARGS: &[&str] = &[
+            "-c",
+            "core.fsmonitor=false",
+            "-c",
+            "core.untrackedCache=false",
+            "--no-optional-locks",
+        ];
+        const DANGEROUS_ENV: &[&str] = &[
+            "GIT_DIR",
+            "GIT_WORK_TREE",
+            "GIT_INDEX_FILE",
+            "GIT_OBJECT_DIRECTORY",
+            "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+            "GIT_CONFIG",
+            "GIT_CONFIG_PARAMETERS",
+            "GIT_CONFIG_COUNT",
+            "GIT_CONFIG_SYSTEM",
+            "GIT_EXTERNAL_DIFF",
+            "GIT_DIFF_OPTS",
+            "GIT_SSH",
+            "GIT_SSH_COMMAND",
+            "GIT_ASKPASS",
+            "SSH_ASKPASS",
+            "GIT_PAGER",
+            "PAGER",
+            "GIT_EDITOR",
+            "GIT_SEQUENCE_EDITOR",
+            "GIT_EXEC_PATH",
+            "GIT_NAMESPACE",
+        ];
+        match self.kind {
+            SourceKind::Wsl { .. } => {
+                let mut cmd = self.command("env");
+                for key in DANGEROUS_ENV {
+                    cmd.args(["-u", key]);
+                }
+                cmd.args([
+                    "GIT_CONFIG_NOSYSTEM=1",
+                    "GIT_CONFIG_GLOBAL=/dev/null",
+                    "GIT_ATTR_NOSYSTEM=1",
+                    "GIT_TERMINAL_PROMPT=0",
+                    "git",
+                ])
+                .args(GIT_ARGS);
+                cmd
+            }
+            SourceKind::Local => {
+                let mut cmd = self.command("git");
+                cmd.args(GIT_ARGS)
+                    .env("GIT_CONFIG_NOSYSTEM", "1")
+                    .env("GIT_CONFIG_GLOBAL", null_device())
+                    .env("GIT_ATTR_NOSYSTEM", "1")
+                    .env("GIT_TERMINAL_PROMPT", "0");
+                for key in DANGEROUS_ENV {
+                    cmd.env_remove(key);
+                }
+                cmd
+            }
+        }
+    }
+
     pub fn git_changed(&self) -> Result<Vec<String>> {
         let check = self
-            .command("git")
+            .git_command()
             .args(["rev-parse", "--is-inside-work-tree"])
             .output()
             .context("failed to run git")?;
@@ -170,14 +232,22 @@ impl Source {
         }
         let mut changed = Vec::new();
         let head = self
-            .command("git")
+            .git_command()
             .args(["rev-parse", "--verify", "HEAD"])
             .output()
             .context("failed to run git")?;
         if head.status.success() {
             let diff = self
-                .command("git")
-                .args(["diff", "--name-only", "--relative", "-z", "HEAD"])
+                .git_command()
+                .args([
+                    "diff",
+                    "--no-ext-diff",
+                    "--no-textconv",
+                    "--name-only",
+                    "--relative",
+                    "-z",
+                    "HEAD",
+                ])
                 .output()
                 .context("failed to run git diff")?;
             if !diff.status.success() {
@@ -187,7 +257,7 @@ impl Source {
             parse_z_paths(&diff.stdout, &mut changed);
         }
         let untracked = self
-            .command("git")
+            .git_command()
             .args(["ls-files", "-o", "--exclude-standard", "-z"])
             .output()
             .context("failed to run git ls-files")?;
@@ -199,5 +269,13 @@ impl Source {
         changed.sort();
         changed.dedup();
         Ok(changed)
+    }
+}
+
+fn null_device() -> &'static str {
+    if std::path::MAIN_SEPARATOR == '\\' {
+        "NUL"
+    } else {
+        "/dev/null"
     }
 }

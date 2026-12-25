@@ -128,7 +128,14 @@ fn pack_command(args: &[String]) -> Result<()> {
             .presets
             .get(name)
             .with_context(|| format!("preset \"{name}\" not found"))?;
-        Workspace::from_saved(saved, config.settings.clone())
+        let (workspace, stripped) = Workspace::from_saved_checked(saved, config.settings.clone());
+        if !stripped.is_empty() {
+            eprintln!(
+                "preset \"{name}\": removed secret/ignored selection(s): {}",
+                stripped.join(", ")
+            );
+        }
+        workspace
     } else {
         let mut workspace = Workspace::new(config.settings.clone());
         for path in &parsed.paths {
@@ -138,6 +145,16 @@ fn pack_command(args: &[String]) -> Result<()> {
         select_default_files(&mut workspace);
         workspace
     };
+    for root in &workspace.roots {
+        for entry in &root.files {
+            if entry.content_secret && !root.is_file_selected(&entry.rel_path) {
+                eprintln!(
+                    "{}/{}: skipped (possible secret content)",
+                    root.label, entry.rel_path
+                );
+            }
+        }
+    }
     let format = match parsed.format {
         Some(format) => format,
         None => workspace.format,

@@ -57,6 +57,37 @@ impl Workspace {
         Ok(self.roots.len().saturating_sub(1))
     }
 
+    pub fn add_restored_root(
+        &mut self,
+        parsed: &ParsedPath,
+        stored_label: Option<String>,
+        selection: Selection,
+    ) -> Result<usize> {
+        let index = self.add_root_with(parsed, stored_label, selection)?;
+        if let Some(root) = self.roots.get_mut(index) {
+            if root.error.is_some() {
+                root.sanitize_selection = true;
+            } else {
+                root.sanitize_restored_selection();
+                root.sanitize_selection = false;
+            }
+        }
+        Ok(index)
+    }
+
+    pub fn add_restored_root_deferred(
+        &mut self,
+        parsed: &ParsedPath,
+        stored_label: Option<String>,
+        selection: Selection,
+    ) -> Result<usize> {
+        let index = self.add_root_deferred(parsed, stored_label, selection)?;
+        if let Some(root) = self.roots.get_mut(index) {
+            root.sanitize_selection = true;
+        }
+        Ok(index)
+    }
+
     fn prepare_root(
         &self,
         parsed: &ParsedPath,
@@ -117,6 +148,7 @@ impl Workspace {
                 Ok(files) => {
                     root.files = files;
                     root.error = None;
+                    root.sanitize_after_scan();
                 }
                 Err(error) => {
                     root.files.clear();
@@ -153,11 +185,18 @@ impl Workspace {
                     SourceKind::Local => (root.source.root.clone(), None),
                     SourceKind::Wsl { distro } => (root.source.root.clone(), Some(distro.clone())),
                 };
+                let mut selection = root.selection.clone();
+                selection.files.retain(|path| {
+                    root.files
+                        .iter()
+                        .find(|entry| entry.rel_path == *path)
+                        .is_some_and(|entry| entry.selectable() && !entry.secret && !entry.ignored)
+                });
                 SavedRoot {
                     path,
                     distro,
                     label: root.label.clone(),
-                    selection: root.selection.clone(),
+                    selection,
                 }
             })
             .collect();
@@ -169,9 +208,14 @@ impl Workspace {
     }
 
     pub fn from_saved(saved: &SavedWorkspace, settings: Settings) -> Self {
+        Self::from_saved_checked(saved, settings).0
+    }
+
+    pub fn from_saved_checked(saved: &SavedWorkspace, settings: Settings) -> (Self, Vec<String>) {
         let mut workspace = Self::new(settings);
         workspace.task = saved.task.clone();
         workspace.format = saved.format;
+        let mut stripped = Vec::new();
         for root in &saved.roots {
             let parsed = match &root.distro {
                 Some(distro) => ParsedPath::Wsl {
@@ -180,10 +224,20 @@ impl Workspace {
                 },
                 None => ParsedPath::Local(root.path.clone()),
             };
-            let _ =
-                workspace.add_root_with(&parsed, Some(root.label.clone()), root.selection.clone());
+            if let Ok(index) =
+                workspace.add_root_with(&parsed, Some(root.label.clone()), root.selection.clone())
+                && let Some(restored) = workspace.roots.get_mut(index)
+            {
+                if restored.error.is_some() {
+                    restored.sanitize_selection = true;
+                } else {
+                    for path in restored.sanitize_restored_selection() {
+                        stripped.push(format!("{}/{}", root.label, path));
+                    }
+                }
+            }
         }
-        workspace
+        (workspace, stripped)
     }
 }
 

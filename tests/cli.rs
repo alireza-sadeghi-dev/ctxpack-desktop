@@ -20,6 +20,7 @@ fn fixture(dir: &std::path::Path) {
     fs::write(dir.join("debug.log"), "no\n").unwrap();
     fs::write(dir.join("ignored_dir/x.txt"), "no\n").unwrap();
     fs::write(dir.join(".env"), "SECRET=1\n").unwrap();
+    fs::write(dir.join(".npmrc"), "//registry/:_authToken=abc12345\n").unwrap();
     fs::write(dir.join("picture.png"), [0x89, 0x50, 0x4e, 0x47]).unwrap();
     fs::write(dir.join("big.txt"), "x".repeat(257 * 1024)).unwrap();
     fs::write(dir.join("نام من.txt"), "سلام\n").unwrap();
@@ -46,6 +47,7 @@ fn pack_paths_selects_only_text_non_ignored_non_secret() {
     assert!(stdout.contains("### نام من.txt\n```\nسلام\n```\n"));
     for excluded in [
         ".env",
+        ".npmrc",
         "debug.log",
         "ignored_dir/x.txt",
         "picture.png",
@@ -131,6 +133,77 @@ fn pack_preset_uses_saved_selection_task_and_format() {
     assert!(md.contains("### src/main.rs\n"));
     assert!(md.contains("## Task\nPlease review\n"));
     assert!(!md.contains(".gitignore"));
+}
+
+#[test]
+fn pack_marks_content_secrets_and_warns() {
+    let tmp = tempdir().unwrap();
+    let root = tmp.path().join("proj");
+    fs::create_dir_all(&root).unwrap();
+    fs::write(
+        root.join("main.rs"),
+        "const DB_PASSWORD: &str = \"hunter2\";\nfn main() {}\n",
+    )
+    .unwrap();
+    fs::write(root.join("config.toml"), "token = \"abc12345\"\n").unwrap();
+    fs::write(root.join("notes.txt"), "hello\n").unwrap();
+    let config_home = tmp.path().join("config");
+    let output = cli(&config_home).arg("pack").arg(&root).output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stdout.contains("### notes.txt\n"));
+    assert!(!stdout.contains("hunter2"));
+    assert!(!stdout.contains("abc12345"));
+    assert!(!stdout.contains("### main.rs"));
+    assert!(!stdout.contains("### config.toml"));
+    assert!(stderr.contains("main.rs"), "{stderr}");
+    assert!(stderr.contains("config.toml"), "{stderr}");
+    assert!(stderr.contains("possible secret content"), "{stderr}");
+}
+
+#[test]
+fn pack_preset_strips_saved_secret_and_ignored_selections() {
+    let tmp = tempdir().unwrap();
+    let root = tmp.path().join("proj");
+    fixture(&root);
+    let config_home = tmp.path().join("config");
+    let mut selection = Selection::default();
+    for path in [".env", ".npmrc", "debug.log", "README.md"] {
+        selection.files.insert(path.into());
+    }
+    let mut config = Config::default();
+    config.presets.insert(
+        "leaky".into(),
+        SavedWorkspace {
+            roots: vec![SavedRoot {
+                path: root.to_string_lossy().into_owned(),
+                distro: None,
+                label: "prj".into(),
+                selection,
+            }],
+            task: String::new(),
+            format: Format::Markdown,
+        },
+    );
+    config
+        .save_to(&config_home.join("ctxpack/config.json"))
+        .unwrap();
+    let output = cli(&config_home)
+        .args(["pack", "--preset", "leaky"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stdout.contains("### README.md\n"));
+    assert!(!stdout.contains(".env"));
+    assert!(!stdout.contains("SECRET=1"));
+    assert!(!stdout.contains("abc12345"));
+    assert!(!stdout.contains("debug.log"));
+    assert!(stderr.contains("removed secret/ignored"), "{stderr}");
+    assert!(stderr.contains(".env"), "{stderr}");
+    assert!(stderr.contains(".npmrc"), "{stderr}");
 }
 
 #[test]

@@ -76,6 +76,7 @@ impl Gui {
                                 changed.contains(&entry.rel_path)
                                     && entry.selectable()
                                     && !entry.secret
+                                    && !entry.ignored
                                     && entry.visible(root.show_ignored)
                             })
                             .map(|entry| entry.rel_path.clone())

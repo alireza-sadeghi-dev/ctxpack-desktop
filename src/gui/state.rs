@@ -2,6 +2,7 @@ use super::expansion::Expansion;
 use crate::TreeRowData;
 use ctxpack::config::Config;
 use ctxpack::pack::{Format, format_tokens};
+use ctxpack::project::{has_secret_content, redact_secret_lines};
 use ctxpack::source::ReadResult;
 use ctxpack::workspace::{TreeRow, Workspace};
 use slint::{Model, ModelRc, SharedString, VecModel};
@@ -198,7 +199,14 @@ pub(super) fn preview_text(result: Result<ReadResult, String>, path: &str) -> St
         Err(error) => return format!("Unable to read {path}: {error}"),
     };
     if let Some((_, bytes)) = read.files.into_iter().next() {
-        return truncate_preview(&bytes);
+        let preview = truncate_preview(&bytes);
+        if has_secret_content(&preview) {
+            let (redacted, changed) = redact_secret_lines(&preview);
+            if changed {
+                return format!("[possible secret content redacted]\n{redacted}");
+            }
+        }
+        return preview;
     }
     if let Some(error) = read.error {
         return format!("Unable to read {path}: {error}");

@@ -100,7 +100,7 @@ pub(super) fn spawn_initial(bus: Bus, weak: WindowWeak, args: Vec<String>) {
                     },
                     None => ParsedPath::Local(saved.path.clone()),
                 };
-                if let Err(error) = workspace.add_root_deferred(
+                if let Err(error) = workspace.add_restored_root_deferred(
                     &parsed,
                     Some(saved.label.clone()),
                     saved.selection.clone(),

@@ -131,6 +131,7 @@ impl Gui {
                         for (root, outcome) in st.workspace.roots.iter_mut().zip(outcomes) {
                             root.files = outcome.files;
                             root.error = outcome.error;
+                            root.sanitize_after_scan();
                         }
                     }
                     st.scan_pending = false;

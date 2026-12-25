@@ -70,7 +70,7 @@ pub(crate) fn spawn_load_preset(
                 },
                 None => ParsedPath::Local(root.path.clone()),
             };
-            if let Err(error) = workspace.add_root_deferred(
+            if let Err(error) = workspace.add_restored_root_deferred(
                 &parsed,
                 Some(root.label.clone()),
                 root.selection.clone(),

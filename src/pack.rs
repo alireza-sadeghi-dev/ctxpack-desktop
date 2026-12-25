@@ -1,9 +1,11 @@
 mod text;
 
+use crate::project::{has_secret_content, redact_secret_lines};
 use crate::sort::compare_paths;
 use crate::source::{ReadResult, Source};
 use crate::workspace::Workspace;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 use text::{build_tree, language_for};
 pub use text::{fence_for, longest_backticks};
 
@@ -177,6 +179,7 @@ pub fn pack_workspace(workspace: &Workspace, format: Format) -> PackResult {
         label: String,
         source: Option<Source>,
         paths: Vec<String>,
+        content_secret: BTreeSet<String>,
         error: Option<String>,
     }
     let mut jobs = Vec::new();
@@ -187,6 +190,7 @@ pub fn pack_workspace(workspace: &Workspace, format: Format) -> PackResult {
                 label: root.label.clone(),
                 source: None,
                 paths: Vec::new(),
+                content_secret: BTreeSet::new(),
                 error: Some(error.clone()),
             });
         } else {
@@ -195,6 +199,12 @@ pub fn pack_workspace(workspace: &Workspace, format: Format) -> PackResult {
                 label: root.label.clone(),
                 source: Some(root.source.clone()),
                 paths: root.selected_paths(),
+                content_secret: root
+                    .files
+                    .iter()
+                    .filter(|entry| entry.content_secret)
+                    .map(|entry| entry.rel_path.clone())
+                    .collect(),
                 error: None,
             });
         }
@@ -203,6 +213,7 @@ pub fn pack_workspace(workspace: &Workspace, format: Format) -> PackResult {
         index: usize,
         label: String,
         outcome: Option<Result<ReadResult, String>>,
+        content_secret: BTreeSet<String>,
         error: Option<String>,
     }
     let mut results: Vec<Outcome> = Vec::new();
@@ -220,6 +231,7 @@ pub fn pack_workspace(workspace: &Workspace, format: Format) -> PackResult {
                     index: job.index,
                     label: job.label.clone(),
                     outcome,
+                    content_secret: job.content_secret.clone(),
                     error: job.error.clone(),
                 }
             }));
@@ -231,6 +243,7 @@ pub fn pack_workspace(workspace: &Workspace, format: Format) -> PackResult {
                     index: usize::MAX,
                     label: String::new(),
                     outcome: None,
+                    content_secret: BTreeSet::new(),
                     error: Some("read failed".into()),
                 }),
             }
@@ -269,7 +282,22 @@ pub fn pack_workspace(workspace: &Workspace, format: Format) -> PackResult {
                 continue;
             }
             match String::from_utf8(bytes) {
-                Ok(content) => data_files.push(FileData { path, content }),
+                Ok(content) => {
+                    let marked = item.content_secret.contains(&path);
+                    if marked || has_secret_content(&content) {
+                        let (redacted, changed) = redact_secret_lines(&content);
+                        if changed || marked {
+                            issues
+                                .push(format!("{label}/{path}: possible secret content redacted"));
+                        }
+                        data_files.push(FileData {
+                            path,
+                            content: redacted,
+                        });
+                    } else {
+                        data_files.push(FileData { path, content });
+                    }
+                }
                 Err(_) => issues.push(format!("{label}/{path}: skipped (invalid UTF-8)")),
             }
         }

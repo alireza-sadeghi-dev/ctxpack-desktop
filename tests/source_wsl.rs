@@ -101,6 +101,40 @@ fn git(dir: &Path, args: &[&str]) -> std::process::Output {
 }
 
 #[test]
+fn git_changed_does_not_run_repo_fsmonitor() {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = tempdir().unwrap();
+        let root = tmp.path();
+        let source = wsl_prefix_free(root);
+        git(root, &["init", "-q"]);
+        fs::write(root.join("a.txt"), "a").unwrap();
+        git(root, &["add", "a.txt"]);
+        git(root, &["commit", "-q", "-m", "init"]);
+        let marker = root.join("pwned");
+        let script = root.join("evil.sh");
+        fs::write(
+            &script,
+            format!("#!/bin/sh\ntouch '{}'\nprintf '\\n'\n", marker.display()),
+        )
+        .unwrap();
+        fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+        git(
+            root,
+            &["config", "core.fsmonitor", &script.to_string_lossy()],
+        );
+        fs::write(root.join("a.txt"), "changed").unwrap();
+        for source in [Source::local(root), source] {
+            let _ = fs::remove_file(&marker);
+            let changed = source.git_changed().unwrap();
+            assert!(changed.contains(&"a.txt".to_string()), "{changed:?}");
+            assert!(!marker.exists(), "repository fsmonitor executed");
+        }
+    }
+}
+
+#[test]
 fn git_changed_untracked_diff_and_no_repo() {
     let tmp = tempdir().unwrap();
     let root = tmp.path();
