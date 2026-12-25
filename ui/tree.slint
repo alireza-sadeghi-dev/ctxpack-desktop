@@ -1,0 +1,227 @@
+import { Palette, StyleMetrics } from "std-widgets.slint";
+
+export struct TreeRowData {
+    root-index: int,
+    depth: int,
+    name: string,
+    path: string,
+    is-dir: bool,
+    is-root: bool,
+    expandable: bool,
+    expanded: bool,
+    check: int,
+    tokens: string,
+    flags: string,
+    distro: string,
+    error: string,
+    focused: bool,
+    selectable: bool,
+    dimmed: bool,
+}
+
+component TriCheck inherits Rectangle {
+    in property <int> state;
+    in property <string> label;
+    in property <bool> enabled: true;
+    callback toggled;
+
+    width: 18px;
+    height: 18px;
+    background: #00000000;
+    accessible-role: checkbox;
+    accessible-enabled: root.enabled;
+    accessible-checkable: true;
+    accessible-checked: root.state == 2;
+    accessible-value: root.state == 2 ? "checked" : root.state == 1 ? "mixed" : "unchecked";
+    accessible-label: root.label;
+    accessible-action-default => {
+        if (root.enabled) {
+            root.toggled();
+        }
+    }
+
+    box := Rectangle {
+        border-radius: 3px;
+        border-width: 1px;
+        border-color: root.state == 0 ? StyleMetrics.default-text-color : Palette.accent-background;
+        background: root.state == 0 ? Palette.control-background : Palette.accent-background;
+
+        if root.state == 2 : Text {
+            text: "✓";
+            color: StyleMetrics.default-text-color;
+            font-size: 12px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+        if root.state == 1 : Rectangle {
+            x: 3px;
+            y: 7px;
+            width: 10px;
+            height: 2px;
+            background: Palette.accent-foreground;
+        }
+    }
+    TouchArea {
+        clicked => {
+            if (root.enabled) {
+                root.toggled();
+            }
+        }
+    }
+}
+
+component SmallButton inherits Rectangle {
+    in property <string> label;
+    in property <string> accessible-label-text: root.label;
+    callback clicked;
+    width: 58px;
+    height: 22px;
+    background: Palette.control-background;
+    border-radius: 3px;
+    border-width: 1px;
+    border-color: Palette.border;
+    accessible-role: button;
+    accessible-label: root.accessible-label-text;
+    accessible-action-default => { root.clicked(); }
+
+    Text {
+        text: root.label;
+        font-size: 11px;
+        color: StyleMetrics.default-text-color;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        accessible-role: none;
+    }
+    TouchArea { clicked => { root.clicked(); } }
+}
+
+export component RowView inherits Rectangle {
+    in property <TreeRowData> data;
+    in property <int> row-index;
+    callback toggle-check(int);
+    callback toggle-expand(int);
+    callback focus-row(int);
+    callback remove-root(int);
+
+    property <string> row-label: (root.data.path == "" ? root.data.name : root.data.path)
+        + (root.data.flags == "" ? "" : " (" + root.data.flags + ")");
+    height: root.data.error != "" ? 44px : 28px;
+    width: 100%;
+    background: root.data.focused ? Palette.selection-background.with-alpha(0.15) : #00000000;
+    accessible-role: list-item;
+    accessible-label: root.row-label;
+    accessible-item-index: root.row-index;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.data.focused;
+    accessible-action-default => { root.focus-row(root.row-index); }
+
+    VerticalLayout {
+        spacing: 0;
+
+        HorizontalLayout {
+            height: 28px;
+            padding-left: 6px + root.data.depth * 14px;
+            padding-right: 6px;
+            spacing: 4px;
+
+            if root.data.is-dir && root.data.expandable : Rectangle {
+                width: 18px;
+                height: 22px;
+                background: #00000000;
+                accessible-role: button;
+                accessible-label: root.data.expanded ? "Collapse " + root.row-label : "Expand " + root.row-label;
+                accessible-action-default => { root.toggle-expand(root.row-index); }
+                Text {
+                    text: root.data.expanded ? "▾" : "▸";
+                    font-size: 14px;
+                    color: StyleMetrics.default-text-color;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    accessible-role: none;
+                }
+                TouchArea { clicked => { root.toggle-expand(root.row-index); } }
+            }
+            if !(root.data.is-dir && root.data.expandable) : Rectangle {
+                width: 18px;
+                background: #00000000;
+            }
+
+            TriCheck {
+                state: root.data.check;
+                label: "Select " + root.row-label;
+                enabled: root.data.selectable;
+                toggled => { root.toggle-check(root.row-index); }
+            }
+
+            name-area := Rectangle {
+                horizontal-stretch: 1;
+                height: 22px;
+                background: #00000000;
+
+                Text {
+                    text: root.data.name;
+                    font-size: 13px;
+                    font-weight: root.data.is-root ? 600 : 400;
+                    color: StyleMetrics.default-text-color;
+                    vertical-alignment: center;
+                    horizontal-alignment: left;
+                    overflow: elide;
+                    opacity: root.data.dimmed ? 0.5 : 1.0;
+                    accessible-role: none;
+                }
+                TouchArea {
+                    clicked => { root.focus-row(root.row-index); }
+                }
+            }
+
+            if root.data.distro != "" : Text {
+                text: root.data.distro;
+                font-size: 11px;
+                color: StyleMetrics.default-text-color;
+                opacity: 0.65;
+                vertical-alignment: center;
+                accessible-role: none;
+            }
+
+            if root.data.flags != "" : Text {
+                text: root.data.flags;
+                font-size: 11px;
+                color: StyleMetrics.default-text-color;
+                opacity: 0.75;
+                vertical-alignment: center;
+                accessible-role: none;
+            }
+
+            if !root.data.is-root && root.data.is-dir : Text {
+                text: root.data.tokens;
+                font-size: 11px;
+                color: StyleMetrics.default-text-color;
+                opacity: 0.55;
+                vertical-alignment: center;
+                accessible-role: none;
+            }
+
+            if root.data.is-root : SmallButton {
+                label: "Remove";
+                accessible-label-text: "Remove " + root.data.name;
+                clicked => { root.remove-root(root.data.root-index); }
+            }
+        }
+
+        if root.data.error != "" : HorizontalLayout {
+            height: 16px;
+            padding-left: 6px + root.data.depth * 14px;
+            padding-right: 6px;
+            Text {
+                text: root.data.error;
+                font-size: 11px;
+                color: #c42b1c;
+                horizontal-alignment: left;
+                vertical-alignment: center;
+                overflow: elide;
+                accessible-role: none;
+            }
+        }
+    }
+}

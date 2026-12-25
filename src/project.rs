@@ -56,7 +56,18 @@ pub struct Project {
 
 impl Project {
     pub fn new(source: Source, label: String, selection: Selection, settings: &Settings) -> Self {
-        let mut project = Self {
+        let mut project = Self::new_unscanned(source, label, selection, settings);
+        project.refresh(settings);
+        project
+    }
+
+    pub fn new_unscanned(
+        source: Source,
+        label: String,
+        selection: Selection,
+        settings: &Settings,
+    ) -> Self {
+        Self {
             label,
             source,
             selection,
@@ -65,9 +76,7 @@ impl Project {
             show_ignored: false,
             excluded: settings.excluded_dirs.clone(),
             max_file_bytes: settings.max_file_bytes(),
-        };
-        project.refresh(settings);
-        project
+        }
     }
 
     pub fn refresh(&mut self, settings: &Settings) {

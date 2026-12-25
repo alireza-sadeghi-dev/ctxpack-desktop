@@ -12,6 +12,7 @@ pub struct TreeRow {
     pub is_dir: bool,
     pub is_root: bool,
     pub expanded: bool,
+    pub expandable: bool,
     pub check: TriState,
     pub tokens: u64,
     pub size: u64,
@@ -51,6 +52,7 @@ impl Workspace {
                 })
                 .collect();
             let root_size: u64 = matching.iter().map(|entry| entry.size).sum();
+            let root_expandable = !matching.is_empty();
             rows.push(TreeRow {
                 root_index,
                 depth: 0,
@@ -59,6 +61,7 @@ impl Workspace {
                 is_dir: true,
                 is_root: true,
                 expanded: true,
+                expandable: root_expandable,
                 check: root.folder_state_filtered("", filter),
                 tokens: estimate_tokens(root_size),
                 size: root_size,
@@ -135,6 +138,7 @@ fn render_branches(
                 is_dir: true,
                 is_root: false,
                 expanded: true,
+                expandable: true,
                 check: root.folder_state_filtered(&rel, filter),
                 tokens: estimate_tokens(size),
                 size,
@@ -163,6 +167,7 @@ fn render_branches(
                 is_dir: false,
                 is_root: false,
                 expanded: false,
+                expandable: false,
                 check: leaf.check,
                 tokens: estimate_tokens(leaf.size),
                 size: leaf.size,

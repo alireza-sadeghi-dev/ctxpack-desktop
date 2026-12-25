@@ -39,6 +39,29 @@ impl Workspace {
         stored_label: Option<String>,
         selection: Selection,
     ) -> Result<usize> {
+        let (source, label) = self.prepare_root(parsed, stored_label)?;
+        let project = Project::new(source, label, selection, &self.settings);
+        self.roots.push(project);
+        Ok(self.roots.len().saturating_sub(1))
+    }
+
+    pub fn add_root_deferred(
+        &mut self,
+        parsed: &ParsedPath,
+        stored_label: Option<String>,
+        selection: Selection,
+    ) -> Result<usize> {
+        let (source, label) = self.prepare_root(parsed, stored_label)?;
+        let project = Project::new_unscanned(source, label, selection, &self.settings);
+        self.roots.push(project);
+        Ok(self.roots.len().saturating_sub(1))
+    }
+
+    fn prepare_root(
+        &self,
+        parsed: &ParsedPath,
+        stored_label: Option<String>,
+    ) -> Result<(Source, String)> {
         let source = Source::from_parsed(parsed);
         for existing in &self.roots {
             if sources_overlap(&existing.source, &source) {
@@ -58,9 +81,7 @@ impl Workspace {
                 unique_label(&name, &parent, &existing)
             }
         };
-        let project = Project::new(source, label, selection, &self.settings);
-        self.roots.push(project);
-        Ok(self.roots.len().saturating_sub(1))
+        Ok((source, label))
     }
 
     pub fn remove_root(&mut self, index: usize) -> Option<Project> {

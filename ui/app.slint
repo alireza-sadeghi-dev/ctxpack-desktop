@@ -1,10 +1,180 @@
-import { VerticalBox } from "std-widgets.slint";
+import { Button, ComboBox, LineEdit, ListView, Palette, StyleMetrics, TextEdit } from "std-widgets.slint";
+import { RowView, TreeRowData } from "tree.slint";
 
 export component AppWindow inherits Window {
     title: "ctxpack";
-    width: 900px;
-    height: 600px;
+    width: 1100px;
+    height: 720px;
 
-    VerticalBox {
+    in-out property <[TreeRowData]> rows;
+    in-out property <string> path-input;
+    in-out property <string> task;
+    in-out property <string> preview-title;
+    in-out property <string> preview-text;
+    in-out property <bool> has-roots;
+    in-out property <bool> scanning;
+    in-out property <string> status;
+    in-out property <bool> status-error;
+    in-out property <int> selected-count;
+    in-out property <string> token-text;
+    in-out property <bool> over-budget;
+    in-out property <int> format-index;
+
+    callback add-path(string);
+    callback add-folders;
+    callback refresh;
+    callback remove-root(int);
+    callback toggle-row(int);
+    callback toggle-expand(int);
+    callback focus-row(int);
+    callback task-changed(string);
+    callback format-selected(string);
+    callback copy-requested;
+    callback save-requested;
+    callback worker-event;
+
+    VerticalLayout {
+        spacing: 0;
+
+        Rectangle {
+            height: 48px;
+            background: Palette.background;
+            HorizontalLayout {
+                padding: 8px;
+                spacing: 8px;
+                path-edit := LineEdit {
+                    placeholder-text: "Folder path (Enter to add)";
+                    text <=> root.path-input;
+                    accessible-label: "Folder path";
+                    accepted(text) => {
+                        root.add-path(text);
+                        root.path-input = "";
+                    }
+                }
+                add-folders-button := Button {
+                    text: "Add folders…";
+                    clicked => { root.add-folders(); }
+                }
+                refresh-button := Button {
+                    text: "Refresh";
+                    clicked => { root.refresh(); }
+                }
+            }
+        }
+
+        HorizontalLayout {
+            vertical-stretch: 1;
+            padding: 8px;
+            spacing: 8px;
+
+            Rectangle {
+                width: 46%;
+                min-width: 300px;
+                border-radius: 4px;
+                border-width: 1px;
+                border-color: Palette.border;
+                background: Palette.alternate-background;
+
+                if !root.has-roots : VerticalLayout {
+                    alignment: center;
+                    spacing: 8px;
+                    padding: 16px;
+                    empty-title := Text {
+                        text: "Add a folder";
+                        font-size: 22px;
+                        font-weight: 600;
+                        horizontal-alignment: center;
+                    }
+                    Text {
+                        text: "Type a folder path above or use Add folders…";
+                        font-size: 13px;
+                        opacity: 0.7;
+                        horizontal-alignment: center;
+                    }
+                }
+
+                if root.has-roots : tree-view := ListView {
+                    for entry[index] in root.rows : RowView {
+                        data: entry;
+                        row-index: index;
+                        toggle-check(i) => { root.toggle-row(i); }
+                        toggle-expand(i) => { root.toggle-expand(i); }
+                        focus-row(i) => { root.focus-row(i); }
+                        remove-root(i) => { root.remove-root(i); }
+                    }
+                }
+            }
+
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 6px;
+
+                preview-title-text := Text {
+                    text: root.preview-title == "" ? "Preview" : root.preview-title;
+                    font-size: 13px;
+                    font-weight: 600;
+                    overflow: elide;
+                }
+                preview-text-edit := TextEdit {
+                    read-only: true;
+                    text: root.preview-text;
+                    placeholder-text: "Select a file to preview";
+                    accessible-label: "File preview";
+                    vertical-stretch: 1;
+                    min-height: 160px;
+                }
+                task-label := Text {
+                    text: "Task";
+                    font-size: 13px;
+                    font-weight: 600;
+                }
+                task-edit := TextEdit {
+                    text <=> root.task;
+                    edited(text) => { root.task-changed(text); }
+                    placeholder-text: "What should the AI do with these files?";
+                    accessible-label: "Task";
+                    height: 120px;
+                    vertical-stretch: 0;
+                }
+            }
+        }
+
+        Rectangle {
+            height: 48px;
+            background: Palette.background;
+            HorizontalLayout {
+                padding: 8px;
+                spacing: 8px;
+                counts-text := Text {
+                    text: "\{root.selected-count} files · \{root.token-text} tokens";
+                    color: root.over-budget ? #c42b1c : StyleMetrics.default-text-color;
+                    vertical-alignment: center;
+                }
+                format-combo := ComboBox {
+                    model: ["Markdown", "XML"];
+                    current-index <=> root.format-index;
+                    accessible-label: "Format";
+                    selected(value) => { root.format-selected(value); }
+                }
+                copy-button := Button {
+                    text: "Copy";
+                    primary: true;
+                    enabled: root.has-roots;
+                    clicked => { root.copy-requested(); }
+                }
+                save-button := Button {
+                    text: "Save…";
+                    enabled: root.has-roots;
+                    clicked => { root.save-requested(); }
+                }
+                status-text := Text {
+                    text: root.scanning ? "Scanning…" : root.status;
+                    color: root.status-error ? #c42b1c : StyleMetrics.default-text-color;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    overflow: elide;
+                }
+            }
+        }
     }
 }
