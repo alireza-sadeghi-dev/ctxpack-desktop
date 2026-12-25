@@ -83,6 +83,13 @@ impl Source {
         }
     }
 
+    pub fn run_capture(&self, program: &str, args: &[String]) -> Result<std::process::Output> {
+        self.command(program)
+            .args(args)
+            .output()
+            .with_context(|| format!("failed to run {program}"))
+    }
+
     fn command(&self, program: &str) -> Command {
         let mut cmd = if let Some(first) = self.prefix.first() {
             let mut c = Command::new(first);
@@ -306,6 +313,26 @@ impl Source {
         changed.dedup();
         Ok(changed)
     }
+}
+
+pub fn parse_cli_path(input: &str) -> Result<ParsedPath> {
+    #[cfg(windows)]
+    {
+        let trimmed = input.trim();
+        if (trimmed.starts_with('/') || trimmed == "~" || trimmed.starts_with("~/"))
+            && let Ok(distros) = list_distros()
+        {
+            let selected = distros
+                .iter()
+                .find(|d| d.default)
+                .or_else(|| distros.first())
+                .map(|d| d.name.clone());
+            if let Some(distro) = selected {
+                return parse_path(trimmed, Some(&distro));
+            }
+        }
+    }
+    parse_path(input, None)
 }
 
 pub(super) fn apply_windows(cmd: &mut Command) {
