@@ -45,7 +45,9 @@ impl Gui {
                 return;
             }
             st.workspace = workspace;
-            st.collapsed.clear();
+            let roots = st.workspace.roots.len();
+            st.expansion.clear();
+            st.expansion.add_roots(roots);
             st.focus = None;
             st.preview_gen = st.preview_gen.wrapping_add(1);
             st.scan_gen = st.scan_gen.wrapping_add(1);

@@ -2,6 +2,7 @@ mod actions;
 mod controls;
 mod drop;
 mod events;
+mod expansion;
 mod jobs;
 mod presets;
 mod save;

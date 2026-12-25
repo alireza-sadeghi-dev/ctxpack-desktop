@@ -1,7 +1,8 @@
 use super::Workspace;
 use crate::pack::estimate_tokens;
 use crate::project::{FileEntry, Project, TriState};
-use std::collections::{BTreeMap, HashMap};
+use crate::sort::compare_names;
+use std::collections::HashMap;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TreeRow {
@@ -25,7 +26,7 @@ pub struct TreeRow {
 
 #[derive(Default)]
 struct Branch {
-    children: BTreeMap<String, Branch>,
+    children: HashMap<String, Branch>,
     file: Option<FileLeaf>,
 }
 
@@ -120,7 +121,7 @@ impl Workspace {
             if root.error.is_some() {
                 continue;
             }
-            let mut tree: BTreeMap<String, Branch> = BTreeMap::new();
+            let mut tree: HashMap<String, Branch> = HashMap::new();
             for (entry, selected) in matching {
                 let leaf = FileLeaf {
                     size: entry.size,
@@ -142,12 +143,12 @@ impl Workspace {
     }
 }
 
-fn insert_branch(tree: &mut BTreeMap<String, Branch>, rel_path: &str, leaf: FileLeaf) {
+fn insert_branch(tree: &mut HashMap<String, Branch>, rel_path: &str, leaf: FileLeaf) {
     let parts: Vec<&str> = rel_path.split('/').filter(|p| !p.is_empty()).collect();
     insert_parts(tree, &parts, leaf);
 }
 
-fn insert_parts(tree: &mut BTreeMap<String, Branch>, parts: &[&str], leaf: FileLeaf) {
+fn insert_parts(tree: &mut HashMap<String, Branch>, parts: &[&str], leaf: FileLeaf) {
     let Some((first, rest)) = parts.split_first() else {
         return;
     };
@@ -160,65 +161,78 @@ fn insert_parts(tree: &mut BTreeMap<String, Branch>, parts: &[&str], leaf: FileL
 }
 
 fn render_branches(
-    tree: &BTreeMap<String, Branch>,
+    tree: &HashMap<String, Branch>,
     root_index: usize,
     depth: usize,
     parent: &str,
     counts: &HashMap<&str, FolderCounts>,
     rows: &mut Vec<TreeRow>,
 ) {
-    for (name, branch) in tree {
+    let mut names: Vec<&String> = tree.keys().collect();
+    names.sort_by(|a, b| compare_names(a, b));
+    for name in &names {
+        let branch = &tree[*name];
+        if branch.children.is_empty() {
+            continue;
+        }
         let rel = if parent.is_empty() {
-            name.clone()
+            name.to_string()
         } else {
             format!("{parent}/{name}")
         };
         let size = branch_size(branch);
-        if !branch.children.is_empty() {
-            rows.push(TreeRow {
-                root_index,
-                depth,
-                name: name.clone(),
-                path: rel.clone(),
-                is_dir: true,
-                is_root: false,
-                expanded: true,
-                expandable: true,
-                check: counts
-                    .get(rel.as_str())
-                    .copied()
-                    .unwrap_or_default()
-                    .state(),
-                tokens: estimate_tokens(size),
-                size,
-                ignored: false,
-                binary: false,
-                secret: false,
-                large: false,
-                error: None,
-            });
-            render_branches(&branch.children, root_index, depth + 1, &rel, counts, rows);
-        }
-        if let Some(leaf) = branch.file {
-            rows.push(TreeRow {
-                root_index,
-                depth,
-                name: name.clone(),
-                path: rel,
-                is_dir: false,
-                is_root: false,
-                expanded: false,
-                expandable: false,
-                check: leaf.check,
-                tokens: estimate_tokens(leaf.size),
-                size: leaf.size,
-                ignored: leaf.ignored,
-                binary: leaf.binary,
-                secret: leaf.secret,
-                large: leaf.large,
-                error: None,
-            });
-        }
+        rows.push(TreeRow {
+            root_index,
+            depth,
+            name: (*name).clone(),
+            path: rel.clone(),
+            is_dir: true,
+            is_root: false,
+            expanded: true,
+            expandable: true,
+            check: counts
+                .get(rel.as_str())
+                .copied()
+                .unwrap_or_default()
+                .state(),
+            tokens: estimate_tokens(size),
+            size,
+            ignored: false,
+            binary: false,
+            secret: false,
+            large: false,
+            error: None,
+        });
+        render_branches(&branch.children, root_index, depth + 1, &rel, counts, rows);
+    }
+    for name in names {
+        let branch = &tree[name];
+        let Some(leaf) = branch.file else {
+            continue;
+        };
+        let rel = if parent.is_empty() {
+            (*name).clone()
+        } else {
+            format!("{parent}/{name}")
+        };
+        rows.push(TreeRow {
+            root_index,
+            depth,
+            name: (*name).clone(),
+            path: rel,
+            is_dir: false,
+            is_root: false,
+            expanded: false,
+            expandable: false,
+            check: leaf.check,
+            tokens: estimate_tokens(leaf.size),
+            size: leaf.size,
+            ignored: leaf.ignored,
+            binary: leaf.binary,
+            secret: leaf.secret,
+            large: leaf.large,
+            error: None,
+        });
     }
 }
 

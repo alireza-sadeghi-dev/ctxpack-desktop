@@ -5,11 +5,15 @@ pub(super) type DropSink = Arc<Mutex<Vec<String>>>;
 
 struct DropHandler {
     sink: DropSink,
+    dark_applied: bool,
 }
 
 pub(super) fn install() -> DropSink {
     let sink = Arc::new(Mutex::new(Vec::new()));
-    let handler = DropHandler { sink: sink.clone() };
+    let handler = DropHandler {
+        sink: sink.clone(),
+        dark_applied: false,
+    };
     let _ = slint::BackendSelector::new()
         .with_winit_custom_application_handler(handler)
         .select();
@@ -30,10 +34,16 @@ impl CustomApplicationHandler for DropHandler {
         &mut self,
         _event_loop: &winit::event_loop::ActiveEventLoop,
         _window_id: winit::window::WindowId,
-        _winit_window: Option<&winit::window::Window>,
+        winit_window: Option<&winit::window::Window>,
         _slint_window: Option<&slint::Window>,
         event: &winit::event::WindowEvent,
     ) -> EventResult {
+        if !self.dark_applied
+            && let Some(window) = winit_window
+        {
+            window.set_theme(Some(winit::window::Theme::Dark));
+            self.dark_applied = true;
+        }
         if let winit::event::WindowEvent::DroppedFile(path) = event
             && let Ok(mut guard) = self.sink.lock()
         {

@@ -33,6 +33,11 @@ STATUS: DONE
 - `tests/perf.rs` generates 20,000 files and asserts list + tree + select-all + tree stays under 3 s; release timing was ~30 ms total (tree ~11 ms) and debug headless UI rows were ready in ~0.7 s.
 - Release artifacts are committed at `dist/linux/{ctxpack,ctxpack-cli}` and `dist/windows/{ctxpack.exe,ctxpack-cli.exe}`; objdump reports no MinGW runtime DLLs; `README.md` is 35 lines.
 - M5 verification ran `dist/windows/ctxpack-cli.exe selftest-wsl` (explicit and default distro) from WSL, `dist/windows/ctxpack.exe --smoke` and `dist/linux/ctxpack --smoke` (exit 0), and the full `scripts/ui-check.sh` (PASS).
+- Always-dark UI: `Palette.color-scheme = ColorScheme.dark` in `AppWindow` init, winit `set_theme(Some(Theme::Dark))` on the first window event, error text derived from `StyleMetrics.default-text-color` via `oklch`, and overlay scrims use `Palette.background` alpha instead of hard-coded light colors. Headless screenshot background sampled as `#1C1C1C`.
+- Explorer sorting lives in `src/sort.rs`: Windows uses `StrCmpLogicalW` from `shlwapi` via plain FFI; the non-Windows fallback orders punctuation < digits < letters, compares numeric runs naturally, and is case-insensitive. Tree rows and packed tree/headings/XML use folders-first natural order; roots keep added order. `selftest-wsl` now asserts `file2.txt` before `file10.txt` and root added order.
+- Tree expansion lives in `src/gui/expansion.rs`: roots start open with all subfolders collapsed; arrow click, double-click, and Left/Right toggle only that folder; single click focuses only; checkbox changes selection only; F5 keeps expansion; filtering shows matches without mutating expansion so clearing restores the previous state.
+- Expand arrows and the check mark are drawn with Slint `Path`; the mixed-state dash is a `Rectangle`. `tests/icons.rs` fails if `ui/*.slint` or `src/gui.rs` contains characters in U+2190-21FF, U+2500-27BF, U+2B00-2BFF, or U+1F000 and above.
+- Verification after these changes: fmt, clippy (native and `x86_64-pc-windows-gnu`), tests, release builds copied to `dist/`, objdump no MinGW runtime DLLs, `selftest-wsl` PASS (explicit and default distro), Windows and Linux `--smoke` exit 0, and full `scripts/ui-check.sh` PASS including collapsed-by-default, one-level expand, single-click focus, double-click expand/collapse, checkbox no-expand, filter/clear restore, and icon-font test.
 
 ## Unverified
 - Windows binaries were run from WSL through interop (selftest and GUI smoke), not directly from native cmd/PowerShell/Explorer.
@@ -41,3 +46,5 @@ STATUS: DONE
 - `printenv HOME` resolution and `CREATE_NO_WINDOW`/`WSL_UTF8` behavior were not directly observed on Windows, though Windows `selftest-wsl` exercised `wsl.exe` distro listing and the WSL find/tar paths.
 - Native Save/Add-folder dialogs and Ctrl+S/Ctrl+O shortcuts cannot be driven headlessly; `save_workspace_to` is unit-tested.
 - Real Explorer folder drops are not exercised headlessly; the `DroppedFile` path through `slint::winit_030` compiles and is wired through `drop::install()`.
+- The Windows dark title bar was compiled and smoke-tested but its visual appearance was not inspected on a native Windows desktop; the dark Slint palette was verified from a headless screenshot.
+- `StrCmpLogicalW` ordering was exercised by the Windows `selftest-wsl` binary from WSL, but not on a native Windows desktop session.

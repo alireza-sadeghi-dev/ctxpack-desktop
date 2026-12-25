@@ -306,3 +306,40 @@ fn filter_terms_are_anded_and_keep_parents() {
     let names: Vec<&str> = rows.iter().map(|r| r.name.as_str()).collect();
     assert_eq!(names, vec!["root", "src", "main.rs"]);
 }
+
+#[test]
+fn workspace_rows_use_explorer_order() {
+    let tmp = tempdir().unwrap();
+    let root = tmp.path().join("root");
+    write(&root, "README.md", "r");
+    write(&root, "file10.txt", "10");
+    write(&root, "file2.txt", "2");
+    write(&root, "Beta/inside.txt", "b");
+    write(&root, "alpha/inside.txt", "a");
+    write(&root, "dir10/x.txt", "x");
+    write(&root, "dir2/y.txt", "y");
+    let mut workspace = Workspace::new(Settings::default());
+    workspace.add_root(&local(&root)).unwrap();
+    let rows = workspace.rows("");
+    let paths: Vec<&str> = rows
+        .iter()
+        .filter(|row| !row.is_root)
+        .map(|row| row.path.as_str())
+        .collect();
+    assert_eq!(
+        paths,
+        vec![
+            "alpha",
+            "alpha/inside.txt",
+            "Beta",
+            "Beta/inside.txt",
+            "dir2",
+            "dir2/y.txt",
+            "dir10",
+            "dir10/x.txt",
+            "file2.txt",
+            "file10.txt",
+            "README.md",
+        ]
+    );
+}

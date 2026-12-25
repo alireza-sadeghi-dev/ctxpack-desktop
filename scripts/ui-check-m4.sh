@@ -18,6 +18,7 @@ wait_for "all filtered counts" counts_is "3 files · ≈9 tokens"
 wait_for "src checked after all" checkbox_is src checked
 set_value "$filter_edit" ""
 wait_for "filter cleared rows" row_exists readme.txt
+wait_for "filter clear restores collapsed" no_row src/lib.rs
 invoke_default "$(handle_for Button None)"
 wait_for "none counts" counts_is "0 files · ≈0 tokens"
 wait_for "root unchecked after none" checkbox_is alpha unchecked
@@ -26,6 +27,8 @@ wait_for "all counts" counts_is "3 files · ≈9 tokens"
 wait_for "root mixed after all" checkbox_is alpha mixed
 
 invoke_default "$(handle_for ListItem alpha)"
+send_key $'\uf701'
+wait_for "arrow down src clears preview" preview_title_is "Preview"
 send_key $'\uf701'
 wait_for "arrow down env preview" preview_title_is ".env"
 wait_for "env preview text" preview_value_is "SECRET=1"
@@ -39,10 +42,12 @@ send_key $'\uf700'
 wait_for "arrow up env preview" preview_title_is ".env"
 invoke_default "$(handle_for ListItem src)"
 wait_for "src focus clears preview" preview_title_is "Preview"
+send_key $'\uf703'
+wait_for "right expands src" row_exists src/lib.rs
 send_key $'\uf702'
 wait_for "left collapses src" no_row src/lib.rs
 send_key $'\uf703'
-wait_for "right expands src" row_exists src/lib.rs
+wait_for "right re-expands src" row_exists src/lib.rs
 send_key " "
 wait_for "space deselect src" counts_is "2 files · ≈6 tokens"
 send_key " "
@@ -102,6 +107,8 @@ wait_for "ignored hidden dir" no_row ignored_dir
 invoke_default "$(handle_for Checkbox 'Show ignored')"
 wait_for "show ignored log" row_exists "debug.log (ignored)"
 wait_for "show ignored dir" row_exists ignored_dir
+wait_for "show ignored child collapsed" no_row "ignored_dir/ignored.txt (ignored)"
+invoke_default "$(handle_for Button 'Expand ignored_dir')"
 wait_for "show ignored child" row_exists "ignored_dir/ignored.txt (ignored)"
 invoke_default "$(handle_for Checkbox 'Show ignored')"
 wait_for "hide ignored log" no_row "debug.log (ignored)"

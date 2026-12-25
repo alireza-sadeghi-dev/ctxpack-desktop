@@ -2,13 +2,11 @@ import { Button, ComboBox, LineEdit, ListView, Palette, StyleMetrics, TextEdit }
 import { RowView, TreeRowData } from "tree.slint";
 import { MainOverlays } from "overlays.slint";
 import { EmptyLists, LeftToolbar } from "parts.slint";
-
 export component AppWindow inherits Window {
     title: "ctxpack";
     width: 1100px;
     height: 720px;
     forward-focus: app-keys;
-
     in-out property <[TreeRowData]> rows;
     in-out property <string> path-input;
     in-out property <string> task;
@@ -33,7 +31,6 @@ export component AppWindow inherits Window {
     in-out property <bool> recent-open;
     in-out property <[string]> distro-names;
     in-out property <int> distro-index;
-
     callback add-path(string);
     callback add-folders;
     callback refresh;
@@ -62,6 +59,8 @@ export component AppWindow inherits Window {
     callback expand-focused(int);
     callback toggle-focused;
     callback delete-focused;
+    property <color> error-color: oklch(StyleMetrics.default-text-color.to-oklch().lightness * 0.78, 0.16, 25);
+    init => { Palette.color-scheme = ColorScheme.dark; }
 
     app-keys := FocusScope {
         capture-key-pressed(event) => {
@@ -119,7 +118,6 @@ export component AppWindow inherits Window {
             }
             return reject;
         }
-
         VerticalLayout {
             spacing: 0;
 
@@ -301,7 +299,7 @@ export component AppWindow inherits Window {
                     spacing: 8px;
                     counts-text := Text {
                         text: "\{root.selected-count} files · \{root.token-text} tokens";
-                        color: root.over-budget ? #c42b1c : StyleMetrics.default-text-color;
+                        color: root.over-budget ? root.error-color : StyleMetrics.default-text-color;
                         vertical-alignment: center;
                     }
                     format-combo := ComboBox {
@@ -323,7 +321,7 @@ export component AppWindow inherits Window {
                     }
                     status-text := Text {
                         text: root.scanning ? "Scanning…" : root.status;
-                        color: root.status-error ? #c42b1c : StyleMetrics.default-text-color;
+                        color: root.status-error ? root.error-color : StyleMetrics.default-text-color;
                         vertical-alignment: center;
                         horizontal-stretch: 1;
                         overflow: elide;

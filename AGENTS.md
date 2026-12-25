@@ -19,4 +19,4 @@ Native Rust + Slint app. Spec: `SPEC.md`. State: `PROGRESS.md` (create it in M0)
 - Files at most 350 lines. Only the dependencies in SPEC.md. No async runtime.
 - No unwrap, expect or panic outside tests. Errors go to the status bar or stderr.
 - The UI thread never does I/O and never spawns processes.
-- `cfg(windows)` code lives only in `source.rs` and `main.rs`.
+- `cfg(windows)` code lives only in `source.rs`, `main.rs`, and `sort.rs`.

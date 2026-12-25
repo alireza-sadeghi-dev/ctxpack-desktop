@@ -7,9 +7,22 @@ refresh_tree
 jq -e '.elements | length > 0' >/dev/null <<<"$TREE"
 
 wait_for "initial scan" scan_ready
-for label in alpha beta ".env (secret)" main.rs readme.txt src src/lib.rs notes.txt; do
+for label in alpha beta ".env (secret)" main.rs readme.txt src notes.txt nested; do
   row_exists "$label"
 done
+wait_for "collapsed src child hidden" no_row src/lib.rs
+wait_for "collapsed nested child hidden" no_row nested/deep.txt
+click_element "$(handle_for ListItem src)"
+wait_for "single click src focuses only" no_row src/lib.rs
+wait_for "single click src preview" preview_title_is "Preview"
+double_click_element "$(handle_for ListItem nested)"
+wait_for "double click expands nested" row_exists nested/deep.txt
+double_click_element "$(handle_for ListItem nested)"
+wait_for "double click collapses nested" no_row nested/deep.txt
+invoke_default "$(handle_for Button 'Expand nested')"
+wait_for "one level expand shows child" row_exists nested/deep.txt
+invoke_default "$(handle_for Button 'Collapse nested')"
+wait_for "collapse hides child" no_row nested/deep.txt
 wait_for "initial counts" counts_is "0 files · ≈0 tokens"
 wait_for "initial preview" preview_title_is "Preview"
 expect_eq "initial preview text" "$(el_value "$(id_handle AppWindow::preview-text-edit)")" ""
@@ -20,9 +33,12 @@ expect_eq "save enabled" "$(el_enabled "$(id_handle AppWindow::save-button)")" "
 
 invoke_default "$(handle_for Checkbox 'Select src')"
 wait_for "folder selection counts" counts_is "1 files · ≈3 tokens"
+wait_for "checkbox does not expand" no_row src/lib.rs
+wait_for "folder checked" checkbox_is src checked
+invoke_default "$(handle_for Button 'Expand src')"
+wait_for "expanded src shows child" row_exists src/lib.rs
 wait_for "folder child checked" checkbox_is "src/lib.rs" checked
 wait_for "folder parent mixed" checkbox_is alpha mixed
-wait_for "folder checked" checkbox_is src checked
 invoke_default "$(handle_for Checkbox 'Select src')"
 wait_for "folder deselected counts" counts_is "0 files · ≈0 tokens"
 wait_for "root unchecked after folder" checkbox_is alpha unchecked
@@ -129,9 +145,10 @@ sleep 0.5
 start_app
 wait_for "restored rows" scan_ready_alpha
 wait_for "restored beta absent" no_row beta
-for label in alpha ".env (secret)" main.rs readme.txt src src/lib.rs; do
+for label in alpha ".env (secret)" main.rs readme.txt src; do
   row_exists "$label"
 done
+wait_for "restored collapsed src" no_row src/lib.rs
 wait_for "restored counts" counts_is "3 files · ≈9 tokens"
 wait_for "restored mixed check" checkbox_is alpha mixed
 wait_for "restored secret unchecked" checkbox_is ".env (secret)" unchecked

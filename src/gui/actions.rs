@@ -46,6 +46,7 @@ impl Gui {
                         {
                             Ok(index) => {
                                 added += 1;
+                                st.expansion.add_root(index);
                                 let recent = st
                                     .workspace
                                     .roots
@@ -91,18 +92,7 @@ impl Gui {
                 return;
             }
             st.git_gen = st.git_gen.wrapping_add(1);
-            let old_collapsed = std::mem::take(&mut st.collapsed);
-            for (root_index, path) in old_collapsed {
-                if root_index == index {
-                    continue;
-                }
-                let mapped = if root_index > index {
-                    root_index - 1
-                } else {
-                    root_index
-                };
-                st.collapsed.insert((mapped, path));
-            }
+            st.expansion.remove_root(index);
             let mut focus_removed = false;
             let mut title = None;
             if let Some((root_index, path)) = st.focus.take() {
@@ -198,10 +188,7 @@ impl Gui {
         }
         {
             let mut st = self.state.borrow_mut();
-            let key = (row.root_index, row.path);
-            if !st.collapsed.remove(&key) {
-                st.collapsed.insert(key);
-            }
+            st.expansion.toggle(row.root_index, &row.path);
         }
         self.validate_focus();
         self.sync_view();

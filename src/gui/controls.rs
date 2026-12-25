@@ -111,7 +111,7 @@ impl Gui {
             let mut st = self.state.borrow_mut();
             let settings = st.workspace.settings.clone();
             st.workspace = Workspace::new(settings);
-            st.collapsed.clear();
+            st.expansion.clear();
             st.focus = None;
             st.preview_gen = st.preview_gen.wrapping_add(1);
             st.scan_gen = st.scan_gen.wrapping_add(1);
@@ -179,11 +179,10 @@ impl Gui {
         };
         {
             let mut st = self.state.borrow_mut();
-            let key = (row.root_index, row.path);
             if direction > 0 {
-                st.collapsed.remove(&key);
+                st.expansion.expand(row.root_index, &row.path);
             } else {
-                st.collapsed.insert(key);
+                st.expansion.collapse(row.root_index, &row.path);
             }
         }
         self.validate_focus();

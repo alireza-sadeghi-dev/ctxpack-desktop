@@ -94,6 +94,10 @@ invoke_default() { invoke_action "$1" Default_; }
 click_element() {
   call_tool click_element "$(jq -cn --argjson h "$1" '{elementHandle:$h}')" >/dev/null
 }
+double_click_element() {
+  call_tool click_element \
+    "$(jq -cn --argjson h "$1" '{elementHandle:$h,action:"DoubleClick"}')" >/dev/null
+}
 set_value() {
   call_tool set_element_value \
     "$(jq -cn --argjson h "$1" --arg value "$2" '{elementHandle:$h,value:$value}')" >/dev/null
@@ -171,7 +175,7 @@ scan_ready() {
   row_exists main.rs && row_exists notes.txt && ! status_is "Scanning…"
 }
 scan_ready_alpha() {
-  row_exists main.rs && row_exists src/lib.rs && ! status_is "Scanning…"
+  row_exists main.rs && row_exists src && ! status_is "Scanning…"
 }
 config_ready() {
   [ -f "$TMP/config/ctxpack/config.json" ] &&

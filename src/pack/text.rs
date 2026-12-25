@@ -1,4 +1,5 @@
-use std::collections::BTreeMap;
+use crate::sort::compare_names;
+use std::collections::HashMap;
 
 pub fn longest_backticks(text: &str) -> usize {
     let mut longest = 0;
@@ -21,23 +22,42 @@ pub fn fence_for(content: &str) -> String {
     "`".repeat(len)
 }
 
-pub fn build_tree(paths: &[String]) -> String {
+pub fn build_tree(paths: &[String], root_order: &[&str]) -> String {
     #[derive(Default)]
     struct Node {
-        dirs: BTreeMap<String, Node>,
-        files: BTreeMap<String, ()>,
+        dirs: HashMap<String, Node>,
+        files: HashMap<String, ()>,
     }
     impl Node {
-        fn render(&self, depth: usize, out: &mut String) {
-            for (name, child) in &self.dirs {
+        fn render(&self, depth: usize, root_order: &[&str], out: &mut String) {
+            let mut dir_names: Vec<&String> = self.dirs.keys().collect();
+            if depth == 0 && !root_order.is_empty() {
+                dir_names.sort_by(|a, b| {
+                    let a_index = root_order
+                        .iter()
+                        .position(|name| *name == a.as_str())
+                        .unwrap_or(usize::MAX);
+                    let b_index = root_order
+                        .iter()
+                        .position(|name| *name == b.as_str())
+                        .unwrap_or(usize::MAX);
+                    a_index.cmp(&b_index).then_with(|| compare_names(a, b))
+                });
+            } else {
+                dir_names.sort_by(|a, b| compare_names(a, b));
+            }
+            for name in dir_names {
+                let child = &self.dirs[name];
                 for _ in 0..depth {
                     out.push_str("  ");
                 }
                 out.push_str(name);
                 out.push_str("/\n");
-                child.render(depth + 1, out);
+                child.render(depth + 1, root_order, out);
             }
-            for name in self.files.keys() {
+            let mut file_names: Vec<&String> = self.files.keys().collect();
+            file_names.sort_by(|a, b| compare_names(a, b));
+            for name in file_names {
                 for _ in 0..depth {
                     out.push_str("  ");
                 }
@@ -62,7 +82,7 @@ pub fn build_tree(paths: &[String]) -> String {
         }
     }
     let mut out = String::new();
-    root.render(0, &mut out);
+    root.render(0, root_order, &mut out);
     out
 }
 

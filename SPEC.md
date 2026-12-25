@@ -16,6 +16,7 @@ build.rs
 ui/app.slint
 src/lib.rs
 src/source.rs        # where files come from: local fs or WSL
+src/sort.rs          # Windows Explorer natural sort (StrCmpLogicalW + fallback)
 src/workspace.rs     # several root folders, labels, merged rows
 src/project.rs       # one root: ignore rules, tree, selection, filter
 src/pack.rs          # output text, token estimate
@@ -53,9 +54,10 @@ Path input:
 - Secret files (`.env`, `.env.*` except `.env.example`, `*.pem`, `*.key`, `*.pfx`, `id_rsa*`, `id_ed25519*`) are marked. Folder and bulk actions never select them; only an explicit tick on the file does.
 - Folders have tri-state checkboxes. A selection is stored as fully selected folders plus single files, so new files in a selected folder are included after refresh.
 - Filter: case-insensitive substring of `label/rel_path`; space-separated terms are ANDed; matches are shown with their parents. "All" and "None" act on visible files.
+- Tree and output order is Windows Explorer default name ascending: folders first, then files at every level, case-insensitive, natural numbers (`file2` before `file10`). On Windows use `StrCmpLogicalW` from `shlwapi` via plain FFI; the Linux Rust fallback orders punctuation < digits < letters. Roots keep their added order.
 
 ## 6. Output
-Files are ordered by root (order added), then path. With one root, paths are relative to it; with two or more, every path (tree, headings, XML) is `label/rel_path`. Never output absolute paths.
+Files are ordered by root (order added), then by the same Explorer natural order as the tree (folders first recursively, then files), so tree, headings and XML entries match. With one root, paths are relative to it; with two or more, every path (tree, headings, XML) is `label/rel_path`. Never output absolute paths.
 Contents are read fresh at the moment of Copy or Save, one `read` call per root, roots in parallel. Files with NUL bytes or invalid UTF-8 are skipped. Anything skipped or unreadable, including a whole root, is named in the status line; never drop it silently.
 
 Markdown (default):
@@ -78,13 +80,13 @@ XML: `<project name="<labels>">`, `<tree>`, one `<file path="..">` per file with
 Token estimate = UTF-8 bytes / 4, shown with "≈". The tree uses file sizes, so scanning reads no contents (except `.gitignore`).
 
 ## 7. UI
-One window, fluent std-widgets, follows system light/dark. Clean, dense, keyboard friendly.
+One window, fluent std-widgets, always dark: set `Palette.color-scheme` to `ColorScheme.dark` at startup and ignore the system theme; make the Windows title bar dark via winit `set_theme(Some(Theme::Dark))`. Replace hard-coded light colors with Palette colors. Clean, dense, keyboard friendly.
 - Top: distro ComboBox (Windows only), path field (Enter adds the folder), Add folders… (multi-select, `rfd` `pick_folders`), Recent (adds), Clear, Refresh.
 - Left: filter, All, None, Git changed, Show ignored, then the tree.
 - Right: read-only preview of the focused file (first 500 lines / 64 KB), task text box, preset ComboBox with Save and Delete (a preset is the whole workspace).
 - Bottom: "N files · ≈T tokens" (red when over budget), format, Copy, Save…, status/error line, About (must contain Slint's `AboutSlint`; the free license requires attribution).
 - Empty state: "Add a folder", recent folders and presets.
-- Tree: Slint has no TreeView. Use a ListView over a flat VecModel of visible rows {depth, name, is_dir, expanded, check, tokens, flags}. Top-level rows are the roots: label, distro badge, tri-state box for the whole root, and a remove button (removes it from the workspace only, never from disk). Draw the tri-state box yourself. Toggling a checkbox updates rows in place (keep scroll position). Give rows and controls accessible roles and labels.
+- Tree: Slint has no TreeView. Use a ListView over a flat VecModel of visible rows {depth, name, is_dir, expanded, check, tokens, flags}. Top-level rows are the roots: label, distro badge, tri-state box for the whole root, and a remove button (removes it from the workspace only, never from disk). Draw the tri-state box yourself with Slint shapes. Draw every icon (expand arrows, check mark, dash) with Slint `Path`/shapes, not font characters; a test fails if `ui/*.slint` or `src/gui.rs` contains characters in U+2190-21FF, U+2500-27BF, U+2B00-2BFF or U+1F000 and above. Toggling a checkbox updates rows in place (keep scroll position) and changes selection only, never expansion. Single click on a name only focuses; arrow click, double-click, or Left/Right expands/collapses only that folder, never recursively. A newly added or restored root shows only its direct children with all subfolders collapsed; re-expanding a folder or F5 keeps inner expanded state. Filtering may expand matches and clearing restores the previous expansion state. Give rows and controls accessible roles and labels.
 - Git changed runs in every root; roots without a repository are skipped and named in the status line.
 - Keys: ↑↓ move, ←→ collapse/expand, Space toggle, Ctrl+F filter, Ctrl+Enter copy, Ctrl+S save, Ctrl+O add folders, Delete remove the focused root, F5 refresh.
 - Dropping folders from Explorer adds them (Windows; handle winit `DroppedFile` through `slint::winit_030`, because Slint's DropArea does not receive OS files).
@@ -112,9 +114,9 @@ Each ends with: `cargo fmt --check && cargo clippy -q --all-targets -- -D warnin
 PROGRESS.md: line 1 is `STATUS: IN PROGRESS`, `STATUS: DONE` or `STATUS: BLOCKED <reason>`; then an M0–M5 checklist, then "Decisions" and "Unverified" (short bullets).
 
 - [ ] **M0 skeleton**: crate, `.gitignore`, empty window, `scripts/ui-check.sh` working, and both builds proven: `cargo build` and `cargo build --target x86_64-pc-windows-gnu`. If gnu cannot link, use `cargo install --locked cargo-xwin` and target `x86_64-pc-windows-msvc`. If `npx` exists: `npx -y skills add slint-ui/ai-plugins --skill slint -a opencode -y`; read that SKILL.md before writing .slint (skip on failure).
-- [ ] **M1 core**: source, workspace, project, pack, config, with tests: nested gitignore, path parsing, names with spaces and Persian letters, secrets, tri-state, persisted folder selection, label collisions, overlapping roots, failed root keeps its selection, path prefixes with one and two roots, backtick fences, golden output.
-- [ ] **M2 CLI and real WSL proof**: build the Windows CLI and run it from WSL: `<exe> selftest-wsl --distro "$WSL_DISTRO_NAME"`. It creates two temp roots with the same folder name, one inside the distro (Wsl) and one in the Windows temp dir (Local), both with `src/main.rs`. The Wsl one also has a file name with a space and Persian letters, .gitignore, node_modules, .env, a binary file and a symlink. It packs both as one workspace, asserts the labels, exact file set and contents, removes them, prints PASS or FAIL.
-- [ ] **M3 GUI core**: add and remove folders, tree, selection, counts, preview, copy, save.
+- [ ] **M1 core**: source, workspace, project, pack, config, with tests: nested gitignore, path parsing, names with spaces and Persian letters, secrets, tri-state, persisted folder selection, label collisions, overlapping roots, failed root keeps its selection, path prefixes with one and two roots, Explorer natural sorting in tree and output, backtick fences, golden output.
+- [ ] **M2 CLI and real WSL proof**: build the Windows CLI and run it from WSL: `<exe> selftest-wsl --distro "$WSL_DISTRO_NAME"`. It creates two temp roots with the same folder name, one inside the distro (Wsl) and one in the Windows temp dir (Local), both with `src/main.rs`. The Wsl one also has a file name with a space and Persian letters, numeric names (`file2`, `file10`), .gitignore, node_modules, .env, a binary file and a symlink. It packs both as one workspace, asserts the labels, exact file set, order and contents, removes them, prints PASS or FAIL.
+- [ ] **M3 GUI core**: add and remove folders, tree with stopped-by-default subfolders and one-level expansion, selection, counts, preview, copy, save.
 - [ ] **M4 GUI rest**: filter, keys, presets, recents, git changed, folder drop, About.
 - [ ] **M5 release**: with a generated 20,000-file project, list + tree takes under 3 s in release and the UI never freezes; release builds in `dist/linux/` and `dist/windows/`; README of at most 40 lines; full Definition of done.
 
@@ -122,12 +124,12 @@ PROGRESS.md: line 1 is `STATUS: IN PROGRESS`, `STATUS: DONE` or `STATUS: BLOCKED
 `scripts/ui-check.sh` creates two fixture folders, starts the app in the background with
 `SLINT_EMIT_DEBUG_INFO=1 SLINT_MCP_PORT=8080 SLINT_BACKEND=headless cargo run -q --features slint/mcp -- <folder1> <folder2>`,
 talks to `http://127.0.0.1:8080/mcp` with curl (initialize, tools/list, then the listed tools), and kills the app. Start, query and kill happen inside one script run. If the headless backend name has changed, check `i-slint-backend-testing` in the cargo registry.
-Check the empty state, both root rows, removing one root, tree rows, tri-state after clicking a folder, token total, filter. Take a screenshot, decode it to a PNG and look at it if your model accepts images; otherwise assert on the element tree.
+Check the empty state, both root rows, removing one root, Explorer sort order, collapsed-by-default tree and one-level expansion, tri-state after clicking a folder, token total, filter. Take a screenshot, decode it to a PNG and look at it if your model accepts images; otherwise assert on the element tree.
 Use a temporary config directory (`XDG_CONFIG_HOME`) in all tests.
 
 ## 13. Definition of done
 - fmt, clippy (native, and `--target` of the Windows build) and tests pass.
 - `dist/linux/ctxpack`, `dist/windows/ctxpack.exe` and `ctxpack-cli.exe` exist; `x86_64-w64-mingw32-objdump -p` shows no MinGW runtime DLL (gnu build).
-- `selftest-wsl` prints PASS; `ctxpack.exe --smoke` (run from WSL) exits 0.
-- UI check passes.
+- `selftest-wsl` prints PASS, including numeric sort order; `ctxpack.exe --smoke` (run from WSL) exits 0.
+- UI check passes, including collapsed-by-default and one-level expansion; the icon-font character test passes.
 - PROGRESS.md starts with `STATUS: DONE` and lists honestly anything not verified.

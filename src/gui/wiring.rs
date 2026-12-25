@@ -165,12 +165,12 @@ impl Gui {
         let token_text: String;
         let (has_roots, over_budget, scanning, status, status_error) = {
             let mut st = self.state.borrow_mut();
-            st.visible = state::visible_rows(&st.workspace, &st.collapsed);
+            st.visible = st.expansion.visible_rows(&st.workspace);
             let focus = st.focus.clone();
             rows_data = st
                 .visible
                 .iter()
-                .map(|row| state::row_data(row, &st.workspace, &st.collapsed, focus.as_ref()))
+                .map(|row| state::row_data(row, &st.workspace, &st.expansion, focus.as_ref()))
                 .collect();
             let count: usize = st
                 .workspace

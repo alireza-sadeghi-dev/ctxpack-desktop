@@ -1,10 +1,10 @@
+use super::expansion::Expansion;
 use crate::TreeRowData;
 use ctxpack::config::Config;
 use ctxpack::pack::{Format, format_tokens};
 use ctxpack::source::ReadResult;
 use ctxpack::workspace::{TreeRow, Workspace};
 use slint::{Model, ModelRc, SharedString, VecModel};
-use std::collections::BTreeSet;
 use std::rc::Rc;
 
 pub(super) fn string_model(values: &[String]) -> ModelRc<SharedString> {
@@ -15,7 +15,7 @@ pub(super) fn string_model(values: &[String]) -> ModelRc<SharedString> {
 pub(super) struct State {
     pub workspace: Workspace,
     pub config: Config,
-    pub collapsed: BTreeSet<(usize, String)>,
+    pub expansion: Expansion,
     pub visible: Vec<TreeRow>,
     pub focus: Option<(usize, String)>,
     pub preview_gen: u64,
@@ -40,7 +40,7 @@ impl State {
         Self {
             workspace: Workspace::new(Config::default().settings),
             config: Config::default(),
-            collapsed: BTreeSet::new(),
+            expansion: Expansion::default(),
             visible: Vec::new(),
             focus: None,
             preview_gen: 0,
@@ -69,35 +69,10 @@ pub(super) fn format_index(format: Format) -> i32 {
     }
 }
 
-pub(super) fn visible_rows(
-    workspace: &Workspace,
-    collapsed: &BTreeSet<(usize, String)>,
-) -> Vec<TreeRow> {
-    let filtering = !workspace.filter.trim().is_empty();
-    workspace
-        .rows(&workspace.filter)
-        .into_iter()
-        .filter(|row| filtering || !is_hidden(row, collapsed))
-        .collect()
-}
-
-fn is_hidden(row: &TreeRow, collapsed: &BTreeSet<(usize, String)>) -> bool {
-    if row.is_root {
-        return false;
-    }
-    collapsed.iter().any(|(root_index, path)| {
-        *root_index == row.root_index
-            && (path.is_empty()
-                || (row.path.len() > path.len()
-                    && row.path.starts_with(path.as_str())
-                    && row.path.as_bytes()[path.len()] == b'/'))
-    })
-}
-
 pub(super) fn row_data(
     row: &TreeRow,
     workspace: &Workspace,
-    collapsed: &BTreeSet<(usize, String)>,
+    expansion: &Expansion,
     focus: Option<&(usize, String)>,
 ) -> TreeRowData {
     let distro = if row.is_root {
@@ -141,8 +116,7 @@ pub(super) fn row_data(
         is_dir: row.is_dir,
         is_root: row.is_root,
         expandable: row.expandable,
-        expanded: row.is_dir
-            && (filtering || !collapsed.contains(&(row.root_index, row.path.clone()))),
+        expanded: expansion.row_expanded(row, filtering),
         check: match row.check {
             ctxpack::project::TriState::Unchecked => 0,
             ctxpack::project::TriState::Indeterminate => 1,

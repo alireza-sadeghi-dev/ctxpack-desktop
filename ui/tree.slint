@@ -27,7 +27,7 @@ component TriCheck inherits Rectangle {
 
     width: 18px;
     height: 18px;
-    background: #00000000;
+    background: transparent;
     accessible-role: checkbox;
     accessible-enabled: root.enabled;
     accessible-checkable: true;
@@ -46,12 +46,17 @@ component TriCheck inherits Rectangle {
         border-color: root.state == 0 ? StyleMetrics.default-text-color : Palette.accent-background;
         background: root.state == 0 ? Palette.control-background : Palette.accent-background;
 
-        if root.state == 2 : Text {
-            text: "✓";
-            color: StyleMetrics.default-text-color;
-            font-size: 12px;
-            horizontal-alignment: center;
-            vertical-alignment: center;
+        if root.state == 2 : Path {
+            x: 0;
+            y: 0;
+            width: 100%;
+            height: 100%;
+            viewbox-width: 18;
+            viewbox-height: 18;
+            stroke: StyleMetrics.default-text-color;
+            stroke-width: 2px;
+            fill: transparent;
+            commands: "M 4 9 L 7.5 12.5 L 14 5.5";
             accessible-role: none;
         }
         if root.state == 1 : Rectangle {
@@ -106,9 +111,10 @@ export component RowView inherits Rectangle {
 
     property <string> row-label: (root.data.path == "" ? root.data.name : root.data.path)
         + (root.data.flags == "" ? "" : " (" + root.data.flags + ")");
+    property <color> error-color: oklch(StyleMetrics.default-text-color.to-oklch().lightness * 0.78, 0.16, 25);
     height: root.data.error != "" ? 44px : 28px;
     width: 100%;
-    background: root.data.focused ? Palette.selection-background.with-alpha(0.15) : #00000000;
+    background: root.data.focused ? Palette.selection-background.with-alpha(0.15) : transparent;
     accessible-role: list-item;
     accessible-label: root.row-label;
     accessible-item-index: root.row-index;
@@ -128,23 +134,27 @@ export component RowView inherits Rectangle {
             if root.data.is-dir && root.data.expandable : Rectangle {
                 width: 18px;
                 height: 22px;
-                background: #00000000;
+                background: transparent;
                 accessible-role: button;
                 accessible-label: root.data.expanded ? "Collapse " + root.row-label : "Expand " + root.row-label;
                 accessible-action-default => { root.toggle-expand(root.row-index); }
-                Text {
-                    text: root.data.expanded ? "▾" : "▸";
-                    font-size: 14px;
-                    color: StyleMetrics.default-text-color;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
+                Path {
+                    x: 4px;
+                    y: 6px;
+                    width: 10px;
+                    height: 10px;
+                    viewbox-width: 10;
+                    viewbox-height: 10;
+                    fill: StyleMetrics.default-text-color;
+                    stroke-width: 0px;
+                    commands: root.data.expanded ? "M 1 2 L 9 2 L 5 8 Z" : "M 1 1 L 9 5 L 1 9 Z";
                     accessible-role: none;
                 }
                 TouchArea { clicked => { root.toggle-expand(root.row-index); } }
             }
             if !(root.data.is-dir && root.data.expandable) : Rectangle {
                 width: 18px;
-                background: #00000000;
+                background: transparent;
             }
 
             TriCheck {
@@ -157,7 +167,7 @@ export component RowView inherits Rectangle {
             name-area := Rectangle {
                 horizontal-stretch: 1;
                 height: 22px;
-                background: #00000000;
+                background: transparent;
 
                 Text {
                     text: root.data.name;
@@ -172,6 +182,11 @@ export component RowView inherits Rectangle {
                 }
                 TouchArea {
                     clicked => { root.focus-row(root.row-index); }
+                    double-clicked => {
+                        if (root.data.is-dir && root.data.expandable) {
+                            root.toggle-expand(root.row-index);
+                        }
+                    }
                 }
             }
 
@@ -216,7 +231,7 @@ export component RowView inherits Rectangle {
             Text {
                 text: root.data.error;
                 font-size: 11px;
-                color: #c42b1c;
+                color: root.error-color;
                 horizontal-alignment: left;
                 vertical-alignment: center;
                 overflow: elide;

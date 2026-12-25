@@ -34,15 +34,15 @@ src/
 README.md
 ```
 ## Files
-### README.md
-```markdown
-hello
-```
 ### src/main.rs
 ```rust
 fn main() {
     println!("hi");
 }
+```
+### README.md
+```markdown
+hello
 ```
 ## Task
 Summarize this.
@@ -59,13 +59,13 @@ src/
   main.rs
 README.md
 </tree>
-<file path="README.md">
-hello
-</file>
 <file path="src/main.rs">
 fn main() {
     println!("hi");
 }
+</file>
+<file path="README.md">
+hello
 </file>
 <task>
 Summarize this.
@@ -117,6 +117,45 @@ fn path_prefixes_with_one_and_two_roots() {
     let beta_pos = md.find("### beta/src/main.rs").unwrap();
     let alpha_pos = md.find("### alpha/src/main.rs").unwrap();
     assert!(beta_pos < alpha_pos);
+    let beta_tree = md.find("beta/\n").unwrap();
+    let alpha_tree = md.find("alpha/\n").unwrap();
+    assert!(beta_tree < alpha_tree);
+}
+
+#[test]
+fn output_uses_explorer_order_in_tree_and_files() {
+    let roots = vec![RootData {
+        label: "proj".into(),
+        files: [
+            "README.md",
+            "file10.txt",
+            "file2.txt",
+            "src/main.rs",
+            "src/lib.rs",
+        ]
+        .into_iter()
+        .map(|path| FileData {
+            path: path.into(),
+            content: path.into(),
+        })
+        .collect(),
+    }];
+    let md = render(&roots, "", Format::Markdown);
+    assert!(md.contains("```\nsrc/\n  lib.rs\n  main.rs\nfile2.txt\nfile10.txt\nREADME.md\n```\n"));
+    let headings: Vec<&str> = md
+        .lines()
+        .filter_map(|line| line.strip_prefix("### "))
+        .collect();
+    assert_eq!(
+        headings,
+        vec![
+            "src/lib.rs",
+            "src/main.rs",
+            "file2.txt",
+            "file10.txt",
+            "README.md",
+        ]
+    );
 }
 
 #[test]

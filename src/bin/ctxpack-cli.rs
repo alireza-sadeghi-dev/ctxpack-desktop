@@ -229,6 +229,8 @@ CTXPACK_EOF
 cat > "$root/.gitignore" <<'CTXPACK_EOF'
 *.log
 CTXPACK_EOF
+printf '%s\n' 'two' > "$root/file2.txt"
+printf '%s\n' 'ten' > "$root/file10.txt"
 printf '%s\n' 'ignored' > "$root/debug.log"
 printf '%s\n' 'SECRET=1' > "$root/.env"
 printf '%s\n' 'module.exports = 1;' > "$root/node_modules/pkg/index.js"
@@ -292,15 +294,17 @@ fn selftest_wsl(distro: &str) -> Result<()> {
             .filter_map(|line| line.strip_prefix("### "))
             .collect();
         let expected_headings = [
-            "proj/.gitignore",
             "proj/src/main.rs",
             "proj/با فاصله/فایل من.txt",
+            "proj/.gitignore",
+            "proj/file2.txt",
+            "proj/file10.txt",
             "localfixture-proj/src/main.rs",
         ];
         if headings != expected_headings {
-            bail!("unexpected file set: {headings:?}");
+            bail!("unexpected file order: {headings:?}");
         }
-        let expected = "# proj, localfixture-proj\n## Tree\n```\nlocalfixture-proj/\n  src/\n    main.rs\nproj/\n  src/\n    main.rs\n  با فاصله/\n    فایل من.txt\n  .gitignore\n```\n## Files\n### proj/.gitignore\n```\n*.log\n```\n### proj/src/main.rs\n```rust\nfn main() { println!(\"wsl\"); }\n```\n### proj/با فاصله/فایل من.txt\n```\nسلام دنیا\n```\n### localfixture-proj/src/main.rs\n```rust\nfn main() { println!(\"local\"); }\n```\n";
+        let expected = "# proj, localfixture-proj\n## Tree\n```\nproj/\n  src/\n    main.rs\n  با فاصله/\n    فایل من.txt\n  .gitignore\n  file2.txt\n  file10.txt\nlocalfixture-proj/\n  src/\n    main.rs\n```\n## Files\n### proj/src/main.rs\n```rust\nfn main() { println!(\"wsl\"); }\n```\n### proj/با فاصله/فایل من.txt\n```\nسلام دنیا\n```\n### proj/.gitignore\n```\n*.log\n```\n### proj/file2.txt\n```\ntwo\n```\n### proj/file10.txt\n```\nten\n```\n### localfixture-proj/src/main.rs\n```rust\nfn main() { println!(\"local\"); }\n```\n";
         if packed.text != expected {
             bail!("packed output mismatch:\n{}", packed.text);
         }

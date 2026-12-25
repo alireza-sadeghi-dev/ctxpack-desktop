@@ -11,7 +11,7 @@ export component PresetDialog inherits Rectangle {
     height: 100%;
 
     if root.open : Rectangle {
-        background: #00000040;
+        background: Palette.background.with-alpha(0.72);
         TouchArea {
             clicked => { root.cancelled(); }
         }
@@ -76,7 +76,7 @@ export component AboutPanel inherits Rectangle {
     height: 100%;
 
     if root.open : Rectangle {
-        background: #00000040;
+        background: Palette.background.with-alpha(0.72);
         TouchArea {
             clicked => { root.closed(); }
         }
@@ -136,7 +136,7 @@ export component RecentMenu inherits Rectangle {
     height: 100%;
 
     if root.open : Rectangle {
-        background: #00000030;
+        background: Palette.background.with-alpha(0.6);
         TouchArea {
             clicked => { root.closed(); }
         }

@@ -1,5 +1,6 @@
 mod text;
 
+use crate::sort::compare_paths;
 use crate::source::{ReadResult, Source};
 use crate::workspace::Workspace;
 use serde::{Deserialize, Serialize};
@@ -79,13 +80,14 @@ fn render_markdown(roots: &[RootData], task: &str) -> String {
     let mut entries: Vec<(String, &FileData)> = Vec::new();
     for root in roots {
         let mut files: Vec<&FileData> = root.files.iter().collect();
-        files.sort_by(|a, b| a.path.cmp(&b.path));
+        files.sort_by(|a, b| compare_paths(&a.path, &b.path));
         for file in files {
             entries.push((display_path(multi, &root.label, &file.path), file));
         }
     }
     let paths: Vec<String> = entries.iter().map(|(p, _)| p.clone()).collect();
-    let tree = build_tree(&paths);
+    let root_order: &[&str] = if multi { &labels } else { &[] };
+    let tree = build_tree(&paths, root_order);
     let tree_fence = fence_for(&tree);
     let mut out = String::new();
     out.push_str(&format!("# {}\n", labels.join(", ")));
@@ -126,13 +128,14 @@ fn render_xml(roots: &[RootData], task: &str) -> String {
     let mut entries: Vec<(String, &FileData)> = Vec::new();
     for root in roots {
         let mut files: Vec<&FileData> = root.files.iter().collect();
-        files.sort_by(|a, b| a.path.cmp(&b.path));
+        files.sort_by(|a, b| compare_paths(&a.path, &b.path));
         for file in files {
             entries.push((display_path(multi, &root.label, &file.path), file));
         }
     }
     let paths: Vec<String> = entries.iter().map(|(p, _)| p.clone()).collect();
-    let tree = build_tree(&paths);
+    let root_order: &[&str] = if multi { &labels } else { &[] };
+    let tree = build_tree(&paths, root_order);
     let mut out = String::new();
     out.push_str(&format!(
         "<project name=\"{}\">\n",

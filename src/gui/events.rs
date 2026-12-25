@@ -15,7 +15,7 @@ impl Gui {
             let mut st = self.state.borrow_mut();
             let exists = match &st.focus {
                 Some(focus) => {
-                    let visible = state::visible_rows(&st.workspace, &st.collapsed);
+                    let visible = st.expansion.visible_rows(&st.workspace);
                     state::focus_exists(&st.workspace, focus)
                         && visible
                             .iter()
@@ -66,6 +66,9 @@ impl Gui {
                     let mut st = self.state.borrow_mut();
                     st.config = *config;
                     st.workspace = *workspace;
+                    let roots = st.workspace.roots.len();
+                    st.expansion.clear();
+                    st.expansion.add_roots(roots);
                     st.status = issues.join("; ");
                     st.status_error = !issues.is_empty();
                     st.initialized = true;
