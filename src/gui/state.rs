@@ -3,8 +3,14 @@ use ctxpack::config::Config;
 use ctxpack::pack::{Format, format_tokens};
 use ctxpack::source::ReadResult;
 use ctxpack::workspace::{TreeRow, Workspace};
-use slint::{Model, VecModel};
+use slint::{Model, ModelRc, SharedString, VecModel};
 use std::collections::BTreeSet;
+use std::rc::Rc;
+
+pub(super) fn string_model(values: &[String]) -> ModelRc<SharedString> {
+    let items: Vec<SharedString> = values.iter().map(SharedString::from).collect();
+    ModelRc::from(Rc::new(VecModel::from(items)))
+}
 
 pub(super) struct State {
     pub workspace: Workspace,
@@ -14,6 +20,8 @@ pub(super) struct State {
     pub focus: Option<(usize, String)>,
     pub preview_gen: u64,
     pub scan_gen: u64,
+    pub git_gen: u64,
+    pub preset_gen: u64,
     pub scan_pending: bool,
     pub copy_gen: u64,
     pub save_gen: u64,
@@ -21,6 +29,10 @@ pub(super) struct State {
     pub status_error: bool,
     pub scan_had_errors: bool,
     pub initialized: bool,
+    pub selected_preset: Option<String>,
+    pub preset_names: Vec<String>,
+    pub recent_list: Vec<String>,
+    pub selected_distro: Option<String>,
 }
 
 impl State {
@@ -33,6 +45,8 @@ impl State {
             focus: None,
             preview_gen: 0,
             scan_gen: 0,
+            git_gen: 0,
+            preset_gen: 0,
             scan_pending: true,
             copy_gen: 0,
             save_gen: 0,
@@ -40,6 +54,10 @@ impl State {
             status_error: false,
             scan_had_errors: false,
             initialized: false,
+            selected_preset: None,
+            preset_names: Vec::new(),
+            recent_list: Vec::new(),
+            selected_distro: None,
         }
     }
 }
@@ -55,10 +73,11 @@ pub(super) fn visible_rows(
     workspace: &Workspace,
     collapsed: &BTreeSet<(usize, String)>,
 ) -> Vec<TreeRow> {
+    let filtering = !workspace.filter.trim().is_empty();
     workspace
-        .rows("")
+        .rows(&workspace.filter)
         .into_iter()
-        .filter(|row| !is_hidden(row, collapsed))
+        .filter(|row| filtering || !is_hidden(row, collapsed))
         .collect()
 }
 
@@ -113,6 +132,7 @@ pub(super) fn row_data(
     };
     let focused =
         focus.is_some_and(|(root_index, path)| *root_index == row.root_index && path == &row.path);
+    let filtering = !workspace.filter.trim().is_empty();
     TreeRowData {
         root_index: row.root_index as i32,
         depth: row.depth as i32,
@@ -121,7 +141,8 @@ pub(super) fn row_data(
         is_dir: row.is_dir,
         is_root: row.is_root,
         expandable: row.expandable,
-        expanded: row.is_dir && !collapsed.contains(&(row.root_index, row.path.clone())),
+        expanded: row.is_dir
+            && (filtering || !collapsed.contains(&(row.root_index, row.path.clone()))),
         check: match row.check {
             ctxpack::project::TriState::Unchecked => 0,
             ctxpack::project::TriState::Indeterminate => 1,
@@ -238,7 +259,13 @@ pub(super) fn focus_exists(workspace: &Workspace, focus: &(usize, String)) -> bo
     if path.is_empty() {
         return true;
     }
-    root.files.iter().any(|entry| &entry.rel_path == path)
+    root.files.iter().any(|entry| {
+        let rel = &entry.rel_path;
+        rel == path
+            || (rel.len() > path.len()
+                && rel.starts_with(path.as_str())
+                && rel.as_bytes()[path.len()] == b'/')
+    })
 }
 
 #[cfg(test)]

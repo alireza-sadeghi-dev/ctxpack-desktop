@@ -51,6 +51,9 @@ impl Workspace {
                         && Project::matches_filter(&root.label, &entry.rel_path, filter)
                 })
                 .collect();
+            if !filter.trim().is_empty() && matching.is_empty() && root.error.is_none() {
+                continue;
+            }
             let root_size: u64 = matching.iter().map(|entry| entry.size).sum();
             let root_expandable = !matching.is_empty();
             rows.push(TreeRow {

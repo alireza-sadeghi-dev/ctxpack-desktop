@@ -1,7 +1,7 @@
 use super::{Gui, jobs, state};
 
 impl Gui {
-    fn set_status(&self, message: String, error: bool) {
+    pub(super) fn set_status(&self, message: String, error: bool) {
         {
             let mut st = self.state.borrow_mut();
             st.status = message;
@@ -59,18 +59,30 @@ impl Gui {
             jobs::Event::Initial {
                 config,
                 workspace,
+                distros,
                 issues,
             } => {
-                let (task, format_index) = {
+                let (task, format_index, distro_names, distro_index) = {
                     let mut st = self.state.borrow_mut();
                     st.config = *config;
                     st.workspace = *workspace;
                     st.status = issues.join("; ");
                     st.status_error = !issues.is_empty();
                     st.initialized = true;
+                    let default = distros
+                        .iter()
+                        .position(|distro| distro.default)
+                        .or_else(|| (!distros.is_empty()).then_some(0));
+                    st.selected_distro = default
+                        .and_then(|index| distros.get(index).map(|distro| distro.name.clone()));
                     (
                         st.workspace.task.clone(),
                         state::format_index(st.workspace.format),
+                        distros
+                            .iter()
+                            .map(|distro| distro.name.clone())
+                            .collect::<Vec<_>>(),
+                        default.map(|index| index as i32).unwrap_or(-1),
                     )
                 };
                 if let Some(window) = self.window.upgrade() {
@@ -78,10 +90,31 @@ impl Gui {
                     window.set_format_index(format_index);
                     window.set_preview_title("".into());
                     window.set_preview_text("".into());
+                    window.set_filter_text("".into());
+                    window.set_show_ignored(false);
+                    window.set_distro_names(state::string_model(&distro_names));
+                    window.set_distro_index(distro_index);
+                    window.set_preset_dialog_open(false);
+                    window.set_about_open(false);
+                    window.set_recent_open(false);
+                }
+                self.sync_lists();
+                if let Some(window) = self.window.upgrade() {
+                    window.set_preset_index(-1);
                 }
                 self.start_scan();
             }
             jobs::Event::ParsedPaths(results) => self.add_parsed(results),
+            jobs::Event::GitDone {
+                generation,
+                results,
+            } => self.handle_git_done(generation, results),
+            jobs::Event::PresetLoaded {
+                generation,
+                name,
+                workspace,
+                issues,
+            } => self.handle_preset_loaded(generation, name, *workspace, issues),
             jobs::Event::ScanDone {
                 generation,
                 outcomes,

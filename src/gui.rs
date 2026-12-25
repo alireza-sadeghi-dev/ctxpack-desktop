@@ -1,6 +1,9 @@
 mod actions;
+mod controls;
+mod drop;
 mod events;
 mod jobs;
+mod presets;
 mod save;
 mod state;
 mod wiring;

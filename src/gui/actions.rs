@@ -5,20 +5,31 @@ use ctxpack::source::ParsedPath;
 use std::sync::atomic::Ordering;
 
 impl Gui {
-    pub(super) fn add_path(&self, text: String) {
-        let trimmed = text.trim();
-        if trimmed.is_empty() {
+    pub(super) fn add_paths(&self, raw_paths: Vec<String>) {
+        let raw_paths: Vec<String> = raw_paths
+            .into_iter()
+            .map(|path| path.trim().to_string())
+            .filter(|path| !path.is_empty())
+            .collect();
+        if raw_paths.is_empty() {
             return;
         }
+        let selected_distro = self.state.borrow().selected_distro.clone();
         jobs::spawn_parse_paths(
             self.bus.clone(),
             self.window.clone(),
-            vec![trimmed.to_string()],
+            raw_paths,
+            selected_distro,
         );
     }
 
+    pub(super) fn add_path(&self, text: String) {
+        self.add_paths(vec![text]);
+    }
+
     pub(super) fn add_folders(&self) {
-        jobs::spawn_pick_folders(self.bus.clone(), self.window.clone());
+        let selected_distro = self.state.borrow().selected_distro.clone();
+        jobs::spawn_pick_folders(self.bus.clone(), self.window.clone(), selected_distro);
     }
 
     pub(super) fn add_parsed(&self, results: Vec<Result<ParsedPath, String>>) {
@@ -33,12 +44,25 @@ impl Gui {
                             .workspace
                             .add_root_deferred(&parsed, None, Selection::default())
                         {
-                            Ok(_) => added += 1,
+                            Ok(index) => {
+                                added += 1;
+                                let recent = st
+                                    .workspace
+                                    .roots
+                                    .get(index)
+                                    .map(|root| root.source.display_path());
+                                if let Some(recent) = recent {
+                                    st.config.add_recent(recent);
+                                }
+                            }
                             Err(error) => issues.push(format!("{error:#}")),
                         }
                     }
                     Err(message) => issues.push(message),
                 }
+            }
+            if added > 0 {
+                st.git_gen = st.git_gen.wrapping_add(1);
             }
             if !issues.is_empty() {
                 st.status = issues.join("; ");
@@ -49,6 +73,7 @@ impl Gui {
             }
         }
         if added > 0 {
+            self.sync_lists();
             self.persist();
             self.start_scan();
         } else if !issues.is_empty() {
@@ -65,6 +90,7 @@ impl Gui {
             if st.workspace.remove_root(index).is_none() {
                 return;
             }
+            st.git_gen = st.git_gen.wrapping_add(1);
             let old_collapsed = std::mem::take(&mut st.collapsed);
             for (root_index, path) in old_collapsed {
                 if root_index == index {
@@ -140,11 +166,12 @@ impl Gui {
         }
         {
             let mut st = self.state.borrow_mut();
+            let filter = st.workspace.filter.clone();
             let Some(root) = st.workspace.roots.get_mut(row.root_index) else {
                 return;
             };
             if row.is_dir {
-                root.toggle_folder_filtered(&row.path, "");
+                root.toggle_folder_filtered(&row.path, &filter);
             } else if root.is_file_selected(&row.path) {
                 root.select_file(&row.path, false);
             } else {

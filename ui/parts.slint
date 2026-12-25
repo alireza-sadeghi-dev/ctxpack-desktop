@@ -1,0 +1,90 @@
+import { Button, CheckBox, LineEdit } from "std-widgets.slint";
+
+export component LeftToolbar inherits VerticalLayout {
+    in-out property <string> filter-text;
+    in-out property <bool> show-ignored;
+    callback filter-changed(string);
+    callback all-requested;
+    callback none-requested;
+    callback git-requested;
+    callback show-ignored-changed(bool);
+
+    spacing: 6px;
+
+    public function focus-filter() {
+        filter-edit.focus();
+    }
+
+    HorizontalLayout {
+        spacing: 4px;
+        filter-edit := LineEdit {
+            placeholder-text: "Filter";
+            text <=> root.filter-text;
+            horizontal-stretch: 1;
+            accessible-label: "Filter";
+            edited(text) => { root.filter-changed(text); }
+        }
+        all-button := Button {
+            text: "All";
+            accessible-label: "All";
+            clicked => { root.all-requested(); }
+        }
+        none-button := Button {
+            text: "None";
+            accessible-label: "None";
+            clicked => { root.none-requested(); }
+        }
+    }
+    HorizontalLayout {
+        spacing: 6px;
+        git-button := Button {
+            text: "Git changed";
+            accessible-label: "Git changed";
+            clicked => { root.git-requested(); }
+        }
+        show-ignored-check := CheckBox {
+            text: "Show ignored";
+            accessible-label: "Show ignored";
+            checked <=> root.show-ignored;
+            toggled => { root.show-ignored-changed(self.checked); }
+        }
+    }
+}
+
+export component EmptyLists inherits VerticalLayout {
+    in property <[string]> recents;
+    in property <[string]> presets;
+    callback recent-selected(string);
+    callback preset-selected(string);
+
+    spacing: 8px;
+
+    if root.recents.length > 0 : VerticalLayout {
+        spacing: 4px;
+        Text {
+            text: "Recent folders";
+            font-size: 12px;
+            font-weight: 600;
+            horizontal-alignment: center;
+        }
+        for item in root.recents : Button {
+            text: item;
+            accessible-label: item;
+            clicked => { root.recent-selected(item); }
+        }
+    }
+    if root.presets.length > 0 : VerticalLayout {
+        spacing: 4px;
+        Text {
+            text: "Presets";
+            font-size: 12px;
+            font-weight: 600;
+            horizontal-alignment: center;
+        }
+        for name in root.presets : Button {
+            text: name;
+            accessible-label: "Preset " + name;
+            clicked => { root.preset-selected(name); }
+        }
+    }
+}

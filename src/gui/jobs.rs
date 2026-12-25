@@ -1,10 +1,13 @@
+mod extra;
+
+pub(super) use extra::{spawn_git, spawn_load_preset, spawn_preview};
+
 use super::save::{SaveOutcome, save_workspace_to};
-use super::state;
 use crate::AppWindow;
 use ctxpack::config::Config;
 use ctxpack::pack::pack_workspace;
 use ctxpack::project::Selection;
-use ctxpack::source::{ParsedPath, Source, parse_cli_path};
+use ctxpack::source::{Distro, ParsedPath, parse_cli_path, parse_gui_path, platform_distros};
 use ctxpack::workspace::Workspace;
 use slint::Weak;
 use std::collections::VecDeque;
@@ -27,12 +30,23 @@ pub(super) enum Event {
     Initial {
         config: Box<Config>,
         workspace: Box<Workspace>,
+        distros: Vec<Distro>,
         issues: Vec<String>,
     },
     ParsedPaths(Vec<Result<ParsedPath, String>>),
     ScanDone {
         generation: u64,
         outcomes: Vec<RootOutcome>,
+    },
+    GitDone {
+        generation: u64,
+        results: Vec<Result<Vec<String>, String>>,
+    },
+    PresetLoaded {
+        generation: u64,
+        name: String,
+        workspace: Box<Workspace>,
+        issues: Vec<String>,
     },
     PreviewDone {
         generation: u64,
@@ -98,16 +112,26 @@ pub(super) fn spawn_initial(bus: Bus, weak: WindowWeak, args: Vec<String>) {
             for arg in &args {
                 match parse_cli_path(arg) {
                     Ok(parsed) => {
-                        if let Err(error) =
-                            workspace.add_root_deferred(&parsed, None, Selection::default())
-                        {
-                            issues.push(format!("{arg}: {error:#}"));
+                        match workspace.add_root_deferred(&parsed, None, Selection::default()) {
+                            Ok(index) => {
+                                if let Some(root) = workspace.roots.get(index) {
+                                    config.add_recent(root.source.display_path());
+                                }
+                            }
+                            Err(error) => issues.push(format!("{arg}: {error:#}")),
                         }
                     }
                     Err(error) => issues.push(format!("{arg}: {error:#}")),
                 }
             }
         }
+        let distros = match platform_distros() {
+            Ok(distros) => distros,
+            Err(error) => {
+                issues.push(format!("distros: {error:#}"));
+                Vec::new()
+            }
+        };
         if !args.is_empty() {
             config.workspace = workspace.to_saved();
             if let Err(error) = config.save() {
@@ -120,33 +144,41 @@ pub(super) fn spawn_initial(bus: Bus, weak: WindowWeak, args: Vec<String>) {
             Event::Initial {
                 config: Box::new(config),
                 workspace: Box::new(workspace),
+                distros,
                 issues,
             },
         );
     });
 }
 
-pub(super) fn spawn_parse_paths(bus: Bus, weak: WindowWeak, raw_paths: Vec<String>) {
+pub(super) fn spawn_parse_paths(
+    bus: Bus,
+    weak: WindowWeak,
+    raw_paths: Vec<String>,
+    selected_distro: Option<String>,
+) {
     std::thread::spawn(move || {
         let results = raw_paths
             .into_iter()
-            .map(|raw| match parse_cli_path(raw.trim()) {
-                Ok(parsed) => Ok(parsed),
-                Err(error) => Err(format!("{raw}: {error:#}")),
-            })
+            .map(
+                |raw| match parse_gui_path(raw.trim(), selected_distro.as_deref()) {
+                    Ok(parsed) => Ok(parsed),
+                    Err(error) => Err(format!("{raw}: {error:#}")),
+                },
+            )
             .collect();
         wake(&bus, &weak, Event::ParsedPaths(results));
     });
 }
 
-pub(super) fn spawn_pick_folders(bus: Bus, weak: WindowWeak) {
+pub(super) fn spawn_pick_folders(bus: Bus, weak: WindowWeak, selected_distro: Option<String>) {
     std::thread::spawn(move || {
         let picked = rfd::FileDialog::new().pick_folders().unwrap_or_default();
         let results = picked
             .into_iter()
             .map(|path| {
                 let raw = path.to_string_lossy().into_owned();
-                match parse_cli_path(raw.trim()) {
+                match parse_gui_path(raw.trim(), selected_distro.as_deref()) {
                     Ok(parsed) => Ok(parsed),
                     Err(error) => Err(format!("{raw}: {error:#}")),
                 }
@@ -176,22 +208,6 @@ pub(super) fn spawn_scan(bus: Bus, weak: WindowWeak, workspace: Workspace, gener
                 outcomes,
             },
         );
-    });
-}
-
-pub(super) fn spawn_preview(
-    bus: Bus,
-    weak: WindowWeak,
-    source: Source,
-    path: String,
-    generation: u64,
-) {
-    std::thread::spawn(move || {
-        let result = source
-            .read(std::slice::from_ref(&path))
-            .map_err(|error| format!("{error:#}"));
-        let text = state::preview_text(result, &path);
-        wake(&bus, &weak, Event::PreviewDone { generation, text });
     });
 }
 

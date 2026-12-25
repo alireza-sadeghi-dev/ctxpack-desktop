@@ -1,10 +1,11 @@
 use super::Gui;
+use super::drop;
 use super::jobs;
 use super::state;
 use crate::AppWindow;
 use crate::TreeRowData;
 use ctxpack::pack::format_tokens;
-use slint::{ComponentHandle, ModelRc, SharedString, Timer, VecModel};
+use slint::{ComponentHandle, ModelRc, SharedString, Timer, TimerMode, VecModel};
 use std::collections::VecDeque;
 use std::rc::Rc;
 use std::sync::atomic::AtomicU64;
@@ -12,6 +13,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 pub(super) fn run() -> anyhow::Result<()> {
+    let drops = drop::install();
     let window = AppWindow::new()?;
     let mut raw_args = std::env::args().skip(1);
     let mut smoke = false;
@@ -46,6 +48,16 @@ pub(super) fn run() -> anyhow::Result<()> {
     }
     gui.sync_view();
     jobs::spawn_initial(bus, weak.clone(), args);
+    let drop_timer = Timer::default();
+    {
+        let gui = gui.clone();
+        drop_timer.start(TimerMode::Repeated, Duration::from_millis(100), move || {
+            let paths = drop::take(&drops);
+            if !paths.is_empty() {
+                gui.add_paths(paths);
+            }
+        });
+    }
     if smoke {
         let smoke_weak = weak.clone();
         Timer::single_shot(Duration::from_secs(2), move || {
@@ -56,6 +68,7 @@ pub(super) fn run() -> anyhow::Result<()> {
         });
     }
     let result = window.run();
+    drop(drop_timer);
     drop(window);
     drop(gui);
     let _ = saver_handle.join();
@@ -86,7 +99,65 @@ fn connect(window: &AppWindow, gui: &Rc<Gui>) {
     window.on_copy_requested(move || g.copy_requested());
     let g = gui.clone();
     window.on_save_requested(move || g.save_requested());
+    let g = gui.clone();
+    window.on_filter_changed(move |text: SharedString| g.filter_changed(text.to_string()));
+    let g = gui.clone();
+    window.on_all_requested(move || g.all_requested(true));
+    let g = gui.clone();
+    window.on_none_requested(move || g.all_requested(false));
+    let g = gui.clone();
+    window.on_show_ignored_changed(move |show: bool| g.show_ignored_changed(show));
+    let g = gui.clone();
+    window.on_git_requested(move || g.git_requested());
+    let g = gui.clone();
+    window.on_recent_selected(move |path: SharedString| g.recent_selected(path.to_string()));
+    let g = gui.clone();
+    window.on_preset_selected(move |name: SharedString| g.preset_selected(name.to_string()));
+    let g = gui.clone();
+    window.on_preset_save_requested(move || g.preset_save_requested());
+    let g = gui.clone();
+    window.on_preset_name_confirmed(move |name: SharedString| {
+        g.preset_save_confirmed(name.to_string())
+    });
+    let g = gui.clone();
+    window.on_preset_delete_requested(move || g.preset_delete_requested());
+    let g = gui.clone();
+    window.on_clear_requested(move || g.clear_workspace());
+    let g = gui.clone();
+    window.on_distro_selected(move |name: SharedString| g.distro_selected(name.to_string()));
+    let g = gui.clone();
+    window.on_move_focus(move |delta: i32| g.move_focus(delta));
+    let g = gui.clone();
+    window.on_expand_focused(move |direction: i32| g.expand_focused(direction));
+    let g = gui.clone();
+    window.on_toggle_focused(move || g.toggle_focused());
+    let g = gui.clone();
+    window.on_delete_focused(move || g.delete_focused());
 }
+
+impl Gui {
+    pub(super) fn sync_lists(&self) {
+        let (names, recent, names_changed, recent_changed) = {
+            let mut st = self.state.borrow_mut();
+            let names: Vec<String> = st.config.presets.keys().cloned().collect();
+            let recent = st.config.recent.clone();
+            let names_changed = names != st.preset_names;
+            let recent_changed = recent != st.recent_list;
+            st.preset_names = names.clone();
+            st.recent_list = recent.clone();
+            (names, recent, names_changed, recent_changed)
+        };
+        if let Some(window) = self.window.upgrade() {
+            if names_changed {
+                window.set_preset_names(state::string_model(&names));
+            }
+            if recent_changed {
+                window.set_recent_list(state::string_model(&recent));
+            }
+        }
+    }
+}
+
 impl Gui {
     pub(super) fn sync_view(&self) {
         let rows_data: Vec<TreeRowData>;

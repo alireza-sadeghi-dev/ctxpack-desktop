@@ -1,10 +1,13 @@
 import { Button, ComboBox, LineEdit, ListView, Palette, StyleMetrics, TextEdit } from "std-widgets.slint";
 import { RowView, TreeRowData } from "tree.slint";
+import { MainOverlays } from "overlays.slint";
+import { EmptyLists, LeftToolbar } from "parts.slint";
 
 export component AppWindow inherits Window {
     title: "ctxpack";
     width: 1100px;
     height: 720px;
+    forward-focus: app-keys;
 
     in-out property <[TreeRowData]> rows;
     in-out property <string> path-input;
@@ -19,6 +22,17 @@ export component AppWindow inherits Window {
     in-out property <string> token-text;
     in-out property <bool> over-budget;
     in-out property <int> format-index;
+    in-out property <string> filter-text;
+    in-out property <bool> show-ignored;
+    in-out property <[string]> recent-list;
+    in-out property <[string]> preset-names;
+    in-out property <int> preset-index;
+    in-out property <bool> preset-dialog-open;
+    in-out property <string> preset-name;
+    in-out property <bool> about-open;
+    in-out property <bool> recent-open;
+    in-out property <[string]> distro-names;
+    in-out property <int> distro-index;
 
     callback add-path(string);
     callback add-folders;
@@ -32,149 +46,305 @@ export component AppWindow inherits Window {
     callback copy-requested;
     callback save-requested;
     callback worker-event;
+    callback filter-changed(string);
+    callback all-requested;
+    callback none-requested;
+    callback show-ignored-changed(bool);
+    callback git-requested;
+    callback recent-selected(string);
+    callback preset-selected(string);
+    callback preset-save-requested;
+    callback preset-name-confirmed(string);
+    callback preset-delete-requested;
+    callback clear-requested;
+    callback distro-selected(string);
+    callback move-focus(int);
+    callback expand-focused(int);
+    callback toggle-focused;
+    callback delete-focused;
 
-    VerticalLayout {
-        spacing: 0;
-
-        Rectangle {
-            height: 48px;
-            background: Palette.background;
-            HorizontalLayout {
-                padding: 8px;
-                spacing: 8px;
-                path-edit := LineEdit {
-                    placeholder-text: "Folder path (Enter to add)";
-                    text <=> root.path-input;
-                    accessible-label: "Folder path";
-                    accepted(text) => {
-                        root.add-path(text);
-                        root.path-input = "";
-                    }
+    app-keys := FocusScope {
+        capture-key-pressed(event) => {
+            if (event.modifiers.control) {
+                if (event.text == "f") {
+                    toolbar.focus-filter();
+                    return accept;
                 }
-                add-folders-button := Button {
-                    text: "Add folders…";
-                    clicked => { root.add-folders(); }
+                if (event.text == Key.Return) {
+                    root.copy-requested();
+                    return accept;
                 }
-                refresh-button := Button {
-                    text: "Refresh";
-                    clicked => { root.refresh(); }
+                if (event.text == "s") {
+                    root.save-requested();
+                    return accept;
+                }
+                if (event.text == "o") {
+                    root.add-folders();
+                    return accept;
                 }
             }
+            return reject;
+        }
+        key-pressed(event) => {
+            if (!app-keys.has-focus) {
+                return reject;
+            }
+            if (event.text == Key.UpArrow) {
+                root.move-focus(-1);
+                return accept;
+            }
+            if (event.text == Key.DownArrow) {
+                root.move-focus(1);
+                return accept;
+            }
+            if (event.text == Key.LeftArrow) {
+                root.expand-focused(-1);
+                return accept;
+            }
+            if (event.text == Key.RightArrow) {
+                root.expand-focused(1);
+                return accept;
+            }
+            if (event.text == Key.Space) {
+                root.toggle-focused();
+                return accept;
+            }
+            if (event.text == Key.Delete) {
+                root.delete-focused();
+                return accept;
+            }
+            if (event.text == Key.F5) {
+                root.refresh();
+                return accept;
+            }
+            return reject;
         }
 
-        HorizontalLayout {
-            vertical-stretch: 1;
-            padding: 8px;
-            spacing: 8px;
+        VerticalLayout {
+            spacing: 0;
 
             Rectangle {
-                width: 46%;
-                min-width: 300px;
-                border-radius: 4px;
-                border-width: 1px;
-                border-color: Palette.border;
-                background: Palette.alternate-background;
-
-                if !root.has-roots : VerticalLayout {
-                    alignment: center;
+                height: 48px;
+                background: Palette.background;
+                HorizontalLayout {
+                    padding: 8px;
                     spacing: 8px;
-                    padding: 16px;
-                    empty-title := Text {
-                        text: "Add a folder";
-                        font-size: 22px;
-                        font-weight: 600;
-                        horizontal-alignment: center;
+                    if root.distro-names.length > 0 : distro-combo := ComboBox {
+                        model: root.distro-names;
+                        current-index <=> root.distro-index;
+                        horizontal-stretch: 0;
+                        width: 150px;
+                        accessible-label: "WSL distro";
+                        selected(value) => { root.distro-selected(value); }
                     }
-                    Text {
-                        text: "Type a folder path above or use Add folders…";
-                        font-size: 13px;
-                        opacity: 0.7;
-                        horizontal-alignment: center;
+                    path-edit := LineEdit {
+                        placeholder-text: "Folder path (Enter to add)";
+                        text <=> root.path-input;
+                        horizontal-stretch: 1;
+                        accessible-label: "Folder path";
+                        accepted(text) => {
+                            root.add-path(text);
+                            root.path-input = "";
+                        }
                     }
-                }
-
-                if root.has-roots : tree-view := ListView {
-                    for entry[index] in root.rows : RowView {
-                        data: entry;
-                        row-index: index;
-                        toggle-check(i) => { root.toggle-row(i); }
-                        toggle-expand(i) => { root.toggle-expand(i); }
-                        focus-row(i) => { root.focus-row(i); }
-                        remove-root(i) => { root.remove-root(i); }
+                    add-folders-button := Button {
+                        text: "Add folders…";
+                        clicked => { root.add-folders(); }
+                    }
+                    recent-button := Button {
+                        text: "Recent";
+                        accessible-label: "Recent";
+                        clicked => { root.recent-open = !root.recent-open; }
+                    }
+                    clear-button := Button {
+                        text: "Clear";
+                        accessible-label: "Clear";
+                        clicked => { root.clear-requested(); }
+                    }
+                    refresh-button := Button {
+                        text: "Refresh";
+                        clicked => { root.refresh(); }
                     }
                 }
             }
 
-            VerticalLayout {
-                horizontal-stretch: 1;
-                spacing: 6px;
-
-                preview-title-text := Text {
-                    text: root.preview-title == "" ? "Preview" : root.preview-title;
-                    font-size: 13px;
-                    font-weight: 600;
-                    overflow: elide;
-                }
-                preview-text-edit := TextEdit {
-                    read-only: true;
-                    text: root.preview-text;
-                    placeholder-text: "Select a file to preview";
-                    accessible-label: "File preview";
-                    vertical-stretch: 1;
-                    min-height: 160px;
-                }
-                task-label := Text {
-                    text: "Task";
-                    font-size: 13px;
-                    font-weight: 600;
-                }
-                task-edit := TextEdit {
-                    text <=> root.task;
-                    edited(text) => { root.task-changed(text); }
-                    placeholder-text: "What should the AI do with these files?";
-                    accessible-label: "Task";
-                    height: 120px;
-                    vertical-stretch: 0;
-                }
-            }
-        }
-
-        Rectangle {
-            height: 48px;
-            background: Palette.background;
             HorizontalLayout {
+                vertical-stretch: 1;
                 padding: 8px;
                 spacing: 8px;
-                counts-text := Text {
-                    text: "\{root.selected-count} files · \{root.token-text} tokens";
-                    color: root.over-budget ? #c42b1c : StyleMetrics.default-text-color;
-                    vertical-alignment: center;
+
+                Rectangle {
+                    width: 46%;
+                    min-width: 300px;
+                    border-radius: 4px;
+                    border-width: 1px;
+                    border-color: Palette.border;
+                    background: Palette.alternate-background;
+
+                    VerticalLayout {
+                        padding: 8px;
+                        spacing: 6px;
+
+                        toolbar := LeftToolbar {
+                            filter-text <=> root.filter-text;
+                            show-ignored <=> root.show-ignored;
+                            filter-changed(text) => { root.filter-changed(text); }
+                            all-requested => { root.all-requested(); }
+                            none-requested => { root.none-requested(); }
+                            git-requested => { root.git-requested(); }
+                            show-ignored-changed(show) => { root.show-ignored-changed(show); }
+                        }
+
+                        if !root.has-roots : VerticalLayout {
+                            alignment: center;
+                            spacing: 8px;
+                            padding: 16px;
+                            vertical-stretch: 1;
+                            empty-title := Text {
+                                text: "Add a folder";
+                                font-size: 22px;
+                                font-weight: 600;
+                                horizontal-alignment: center;
+                            }
+                            Text {
+                                text: "Type a folder path above or use Add folders…";
+                                font-size: 13px;
+                                opacity: 0.7;
+                                horizontal-alignment: center;
+                            }
+                            EmptyLists {
+                                recents: root.recent-list;
+                                presets: root.preset-names;
+                                recent-selected(path) => { root.recent-selected(path); }
+                                preset-selected(name) => { root.preset-selected(name); }
+                            }
+                        }
+
+                        if root.has-roots : tree-view := ListView {
+                            vertical-stretch: 1;
+                            for entry[index] in root.rows : RowView {
+                                data: entry;
+                                row-index: index;
+                                toggle-check(i) => { root.toggle-row(i); }
+                                toggle-expand(i) => { root.toggle-expand(i); }
+                                focus-row(i) => {
+                                    app-keys.focus();
+                                    root.focus-row(i);
+                                }
+                                remove-root(i) => { root.remove-root(i); }
+                            }
+                        }
+                    }
                 }
-                format-combo := ComboBox {
-                    model: ["Markdown", "XML"];
-                    current-index <=> root.format-index;
-                    accessible-label: "Format";
-                    selected(value) => { root.format-selected(value); }
-                }
-                copy-button := Button {
-                    text: "Copy";
-                    primary: true;
-                    enabled: root.has-roots;
-                    clicked => { root.copy-requested(); }
-                }
-                save-button := Button {
-                    text: "Save…";
-                    enabled: root.has-roots;
-                    clicked => { root.save-requested(); }
-                }
-                status-text := Text {
-                    text: root.scanning ? "Scanning…" : root.status;
-                    color: root.status-error ? #c42b1c : StyleMetrics.default-text-color;
-                    vertical-alignment: center;
+
+                VerticalLayout {
                     horizontal-stretch: 1;
-                    overflow: elide;
+                    spacing: 6px;
+
+                    HorizontalLayout {
+                        spacing: 6px;
+                        preset-combo := ComboBox {
+                            model: root.preset-names;
+                            current-index <=> root.preset-index;
+                            accessible-label: "Preset";
+                            selected(value) => { root.preset-selected(value); }
+                        }
+                        preset-save-button := Button {
+                            text: "Save";
+                            accessible-label: "Save preset";
+                            enabled: root.has-roots;
+                            clicked => { root.preset-save-requested(); }
+                        }
+                        preset-delete-button := Button {
+                            text: "Delete";
+                            accessible-label: "Delete preset";
+                            enabled: root.preset-names.length > 0;
+                            clicked => { root.preset-delete-requested(); }
+                        }
+                    }
+
+                    preview-title-text := Text {
+                        text: root.preview-title == "" ? "Preview" : root.preview-title;
+                        font-size: 13px;
+                        font-weight: 600;
+                        overflow: elide;
+                    }
+                    preview-text-edit := TextEdit {
+                        read-only: true;
+                        text: root.preview-text;
+                        placeholder-text: "Select a file to preview";
+                        accessible-label: "File preview";
+                        vertical-stretch: 1;
+                        min-height: 160px;
+                    }
+                    task-label := Text {
+                        text: "Task";
+                        font-size: 13px;
+                        font-weight: 600;
+                    }
+                    task-edit := TextEdit {
+                        text <=> root.task;
+                        edited(text) => { root.task-changed(text); }
+                        placeholder-text: "What should the AI do with these files?";
+                        accessible-label: "Task";
+                        height: 120px;
+                        vertical-stretch: 0;
+                    }
+                }
+            }
+
+            Rectangle {
+                height: 48px;
+                background: Palette.background;
+                HorizontalLayout {
+                    padding: 8px;
+                    spacing: 8px;
+                    counts-text := Text {
+                        text: "\{root.selected-count} files · \{root.token-text} tokens";
+                        color: root.over-budget ? #c42b1c : StyleMetrics.default-text-color;
+                        vertical-alignment: center;
+                    }
+                    format-combo := ComboBox {
+                        model: ["Markdown", "XML"];
+                        current-index <=> root.format-index;
+                        accessible-label: "Format";
+                        selected(value) => { root.format-selected(value); }
+                    }
+                    copy-button := Button {
+                        text: "Copy";
+                        primary: true;
+                        enabled: root.has-roots;
+                        clicked => { root.copy-requested(); }
+                    }
+                    save-button := Button {
+                        text: "Save…";
+                        enabled: root.has-roots;
+                        clicked => { root.save-requested(); }
+                    }
+                    status-text := Text {
+                        text: root.scanning ? "Scanning…" : root.status;
+                        color: root.status-error ? #c42b1c : StyleMetrics.default-text-color;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        overflow: elide;
+                    }
+                    about-button := Button {
+                        text: "About";
+                        accessible-label: "About";
+                        clicked => { root.about-open = true; }
+                    }
                 }
             }
         }
+    }
+
+    MainOverlays {
+        preset-dialog-open <=> root.preset-dialog-open;
+        preset-name <=> root.preset-name;
+        about-open <=> root.about-open;
+        recent-open <=> root.recent-open;
+        recent-list: root.recent-list;
+        preset-name-confirmed(value) => { root.preset-name-confirmed(value); }
+        recent-selected(path) => { root.recent-selected(path); }
     }
 }
