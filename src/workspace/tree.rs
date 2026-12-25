@@ -1,0 +1,182 @@
+use super::Workspace;
+use crate::pack::estimate_tokens;
+use crate::project::{FileEntry, Project, TriState};
+use std::collections::BTreeMap;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TreeRow {
+    pub root_index: usize,
+    pub depth: usize,
+    pub name: String,
+    pub path: String,
+    pub is_dir: bool,
+    pub is_root: bool,
+    pub expanded: bool,
+    pub check: TriState,
+    pub tokens: u64,
+    pub size: u64,
+    pub ignored: bool,
+    pub binary: bool,
+    pub secret: bool,
+    pub large: bool,
+    pub error: Option<String>,
+}
+
+#[derive(Default)]
+struct Branch {
+    children: BTreeMap<String, Branch>,
+    file: Option<FileLeaf>,
+}
+
+#[derive(Clone, Copy)]
+struct FileLeaf {
+    size: u64,
+    check: TriState,
+    ignored: bool,
+    binary: bool,
+    secret: bool,
+    large: bool,
+}
+
+impl Workspace {
+    pub fn rows(&self, filter: &str) -> Vec<TreeRow> {
+        let mut rows = Vec::new();
+        for (root_index, root) in self.roots.iter().enumerate() {
+            let matching: Vec<&FileEntry> = root
+                .files
+                .iter()
+                .filter(|entry| {
+                    entry.visible(root.show_ignored)
+                        && Project::matches_filter(&root.label, &entry.rel_path, filter)
+                })
+                .collect();
+            let root_size: u64 = matching.iter().map(|entry| entry.size).sum();
+            rows.push(TreeRow {
+                root_index,
+                depth: 0,
+                name: root.label.clone(),
+                path: String::new(),
+                is_dir: true,
+                is_root: true,
+                expanded: true,
+                check: root.folder_state_filtered("", filter),
+                tokens: estimate_tokens(root_size),
+                size: root_size,
+                ignored: false,
+                binary: false,
+                secret: false,
+                large: false,
+                error: root.error.clone(),
+            });
+            if root.error.is_some() {
+                continue;
+            }
+            let mut tree: BTreeMap<String, Branch> = BTreeMap::new();
+            for entry in matching {
+                let leaf = FileLeaf {
+                    size: entry.size,
+                    check: if root.is_file_selected(&entry.rel_path) {
+                        TriState::Checked
+                    } else {
+                        TriState::Unchecked
+                    },
+                    ignored: entry.ignored,
+                    binary: entry.binary,
+                    secret: entry.secret,
+                    large: entry.large,
+                };
+                insert_branch(&mut tree, &entry.rel_path, leaf);
+            }
+            render_branches(&tree, root, root_index, 1, "", filter, &mut rows);
+        }
+        rows
+    }
+}
+
+fn insert_branch(tree: &mut BTreeMap<String, Branch>, rel_path: &str, leaf: FileLeaf) {
+    let parts: Vec<&str> = rel_path.split('/').filter(|p| !p.is_empty()).collect();
+    insert_parts(tree, &parts, leaf);
+}
+
+fn insert_parts(tree: &mut BTreeMap<String, Branch>, parts: &[&str], leaf: FileLeaf) {
+    let Some((first, rest)) = parts.split_first() else {
+        return;
+    };
+    let branch = tree.entry((*first).to_string()).or_default();
+    if rest.is_empty() {
+        branch.file = Some(leaf);
+    } else {
+        insert_parts(&mut branch.children, rest, leaf);
+    }
+}
+
+fn render_branches(
+    tree: &BTreeMap<String, Branch>,
+    root: &Project,
+    root_index: usize,
+    depth: usize,
+    parent: &str,
+    filter: &str,
+    rows: &mut Vec<TreeRow>,
+) {
+    for (name, branch) in tree {
+        let rel = if parent.is_empty() {
+            name.clone()
+        } else {
+            format!("{parent}/{name}")
+        };
+        let size = branch_size(branch);
+        if !branch.children.is_empty() {
+            rows.push(TreeRow {
+                root_index,
+                depth,
+                name: name.clone(),
+                path: rel.clone(),
+                is_dir: true,
+                is_root: false,
+                expanded: true,
+                check: root.folder_state_filtered(&rel, filter),
+                tokens: estimate_tokens(size),
+                size,
+                ignored: false,
+                binary: false,
+                secret: false,
+                large: false,
+                error: None,
+            });
+            render_branches(
+                &branch.children,
+                root,
+                root_index,
+                depth + 1,
+                &rel,
+                filter,
+                rows,
+            );
+        }
+        if let Some(leaf) = branch.file {
+            rows.push(TreeRow {
+                root_index,
+                depth,
+                name: name.clone(),
+                path: rel,
+                is_dir: false,
+                is_root: false,
+                expanded: false,
+                check: leaf.check,
+                tokens: estimate_tokens(leaf.size),
+                size: leaf.size,
+                ignored: leaf.ignored,
+                binary: leaf.binary,
+                secret: leaf.secret,
+                large: leaf.large,
+                error: None,
+            });
+        }
+    }
+}
+
+fn branch_size(branch: &Branch) -> u64 {
+    let own = branch.file.map(|leaf| leaf.size).unwrap_or(0);
+    own + branch.children.values().map(branch_size).sum::<u64>()
+}
