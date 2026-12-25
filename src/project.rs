@@ -109,7 +109,7 @@ impl Project {
             .all(|term| haystack.contains(&term.to_lowercase()))
     }
 
-    fn entry_selected(&self, entry: &FileEntry) -> bool {
+    pub fn entry_selected(&self, entry: &FileEntry) -> bool {
         if entry.secret || entry.ignored {
             self.selection.files.contains(&entry.rel_path)
         } else {
@@ -282,7 +282,22 @@ impl Project {
     }
 
     pub fn all_visible(&mut self, filter: &str, select: bool) {
-        let paths: Vec<(String, bool)> = self
+        if select {
+            let paths: Vec<String> = self
+                .files
+                .iter()
+                .filter(|entry| {
+                    entry.selectable()
+                        && !entry.secret
+                        && entry.visible(self.show_ignored)
+                        && Self::matches_filter(&self.label, &entry.rel_path, filter)
+                })
+                .map(|entry| entry.rel_path.clone())
+                .collect();
+            self.selection.files.extend(paths);
+            return;
+        }
+        let clear: BTreeSet<String> = self
             .files
             .iter()
             .filter(|entry| {
@@ -290,17 +305,39 @@ impl Project {
                     && entry.visible(self.show_ignored)
                     && Self::matches_filter(&self.label, &entry.rel_path, filter)
             })
-            .map(|entry| (entry.rel_path.clone(), entry.secret))
+            .map(|entry| entry.rel_path.clone())
             .collect();
-        for (path, secret) in paths {
-            if select {
-                if !secret {
-                    self.select_file(&path, true);
-                }
-            } else {
-                self.select_file(&path, false);
-            }
+        if clear.is_empty() {
+            return;
         }
+        let removed: Vec<String> = self
+            .selection
+            .folders
+            .iter()
+            .filter(|folder| clear.iter().any(|path| path_under(path, folder)))
+            .cloned()
+            .collect();
+        for folder in &removed {
+            self.selection.folders.remove(folder);
+        }
+        if !removed.is_empty() {
+            let preserve: Vec<String> = self
+                .files
+                .iter()
+                .filter(|entry| {
+                    entry.selectable()
+                        && !entry.secret
+                        && !entry.ignored
+                        && !clear.contains(&entry.rel_path)
+                        && removed
+                            .iter()
+                            .any(|folder| path_under(&entry.rel_path, folder))
+                })
+                .map(|entry| entry.rel_path.clone())
+                .collect();
+            self.selection.files.extend(preserve);
+        }
+        self.selection.files.retain(|path| !clear.contains(path));
     }
 
     pub fn selected_paths(&self) -> Vec<String> {

@@ -1,7 +1,7 @@
 use super::Workspace;
 use crate::pack::estimate_tokens;
 use crate::project::{FileEntry, Project, TriState};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TreeRow {
@@ -39,23 +39,66 @@ struct FileLeaf {
     large: bool,
 }
 
+#[derive(Clone, Copy, Default)]
+struct FolderCounts {
+    total: usize,
+    selected: usize,
+}
+
+impl FolderCounts {
+    fn add(&mut self, selected: bool) {
+        self.total += 1;
+        if selected {
+            self.selected += 1;
+        }
+    }
+
+    fn state(self) -> TriState {
+        if self.total == 0 || self.selected == 0 {
+            TriState::Unchecked
+        } else if self.selected == self.total {
+            TriState::Checked
+        } else {
+            TriState::Indeterminate
+        }
+    }
+}
+
 impl Workspace {
     pub fn rows(&self, filter: &str) -> Vec<TreeRow> {
         let mut rows = Vec::new();
         for (root_index, root) in self.roots.iter().enumerate() {
-            let matching: Vec<&FileEntry> = root
+            let matching: Vec<(&FileEntry, bool)> = root
                 .files
                 .iter()
                 .filter(|entry| {
                     entry.visible(root.show_ignored)
                         && Project::matches_filter(&root.label, &entry.rel_path, filter)
                 })
+                .map(|entry| (entry, root.entry_selected(entry)))
                 .collect();
             if !filter.trim().is_empty() && matching.is_empty() && root.error.is_none() {
                 continue;
             }
-            let root_size: u64 = matching.iter().map(|entry| entry.size).sum();
+            let mut counts: HashMap<&str, FolderCounts> = HashMap::new();
+            for (entry, selected) in &matching {
+                if !entry.selectable() {
+                    continue;
+                }
+                counts.entry("").or_default().add(*selected);
+                let mut start = 0usize;
+                while let Some(rel) = entry.rel_path[start..].find('/') {
+                    let slash = start + rel;
+                    counts
+                        .entry(&entry.rel_path[..slash])
+                        .or_default()
+                        .add(*selected);
+                    start = slash + 1;
+                }
+            }
+            let root_size: u64 = matching.iter().map(|(entry, _)| entry.size).sum();
             let root_expandable = !matching.is_empty();
+            let root_state = counts.get("").copied().unwrap_or_default().state();
             rows.push(TreeRow {
                 root_index,
                 depth: 0,
@@ -65,7 +108,7 @@ impl Workspace {
                 is_root: true,
                 expanded: true,
                 expandable: root_expandable,
-                check: root.folder_state_filtered("", filter),
+                check: root_state,
                 tokens: estimate_tokens(root_size),
                 size: root_size,
                 ignored: false,
@@ -78,10 +121,10 @@ impl Workspace {
                 continue;
             }
             let mut tree: BTreeMap<String, Branch> = BTreeMap::new();
-            for entry in matching {
+            for (entry, selected) in matching {
                 let leaf = FileLeaf {
                     size: entry.size,
-                    check: if root.is_file_selected(&entry.rel_path) {
+                    check: if selected {
                         TriState::Checked
                     } else {
                         TriState::Unchecked
@@ -93,7 +136,7 @@ impl Workspace {
                 };
                 insert_branch(&mut tree, &entry.rel_path, leaf);
             }
-            render_branches(&tree, root, root_index, 1, "", filter, &mut rows);
+            render_branches(&tree, root_index, 1, "", &counts, &mut rows);
         }
         rows
     }
@@ -118,11 +161,10 @@ fn insert_parts(tree: &mut BTreeMap<String, Branch>, parts: &[&str], leaf: FileL
 
 fn render_branches(
     tree: &BTreeMap<String, Branch>,
-    root: &Project,
     root_index: usize,
     depth: usize,
     parent: &str,
-    filter: &str,
+    counts: &HashMap<&str, FolderCounts>,
     rows: &mut Vec<TreeRow>,
 ) {
     for (name, branch) in tree {
@@ -142,7 +184,11 @@ fn render_branches(
                 is_root: false,
                 expanded: true,
                 expandable: true,
-                check: root.folder_state_filtered(&rel, filter),
+                check: counts
+                    .get(rel.as_str())
+                    .copied()
+                    .unwrap_or_default()
+                    .state(),
                 tokens: estimate_tokens(size),
                 size,
                 ignored: false,
@@ -151,15 +197,7 @@ fn render_branches(
                 large: false,
                 error: None,
             });
-            render_branches(
-                &branch.children,
-                root,
-                root_index,
-                depth + 1,
-                &rel,
-                filter,
-                rows,
-            );
+            render_branches(&branch.children, root_index, depth + 1, &rel, counts, rows);
         }
         if let Some(leaf) = branch.file {
             rows.push(TreeRow {

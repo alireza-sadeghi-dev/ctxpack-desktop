@@ -1,11 +1,11 @@
-STATUS: IN PROGRESS
+STATUS: DONE
 
 - [x] **M0 skeleton**: crate, `.gitignore`, empty window, `scripts/ui-check.sh` working, and both builds proven (`cargo build` and `cargo build --target x86_64-pc-windows-gnu`).
 - [x] **M1 core**: source, workspace, project, pack, config implemented with tests for gitignore, path parsing, Unicode/space names, secrets, tri-state/selection, label collisions, overlaps, failed roots, prefixes, fences and golden output.
 - [x] **M2 CLI and real WSL proof**: Windows CLI built and `selftest-wsl --distro "$WSL_DISTRO_NAME"` printed PASS from WSL; CLI tests cover pack paths, XML, `-o`, presets and errors.
 - [x] **M3 GUI core**
 - [x] **M4 GUI rest**
-- [ ] **M5 release**
+- [x] **M5 release**: generated 20,000-file release test passes (list + tree ≈0.03 s total including selection); headless UI loads the 20k tree in ~0.7 s without freezing; release builds committed in `dist/linux/` and `dist/windows/`; clippy/tests pass natively and for `x86_64-pc-windows-gnu`; `selftest-wsl` prints PASS; Windows and Linux `--smoke` exit 0; README is 35 lines; full Definition of done verified.
 
 ## Decisions
 - `default-run = "ctxpack"` so SPEC §12's bare `cargo run -- ...` selects the GUI binary.
@@ -29,12 +29,15 @@ STATUS: IN PROGRESS
 - Copy packs freshly per request and the clipboard worker drops stale generations; Save writes via `save_workspace_to` after `rfd` picks the path. Config auto-saves on a coalescing worker thread that is joined on window exit.
 - M3 delivered add/remove folders, collapsible tree, tri-state selection including explicit secrets, counts/token total, preview truncation/sanitization, format switch, Copy and Save; M4 adds the remaining GUI features listed above.
 - `scripts/ui-check.sh` verifies M3+M4 headlessly through MCP: empty state, both roots, folder/file/root tri-state and counts, preview/task, Markdown/XML copy and clipboard (when `xclip` exists), PNG screenshot, root removal, add-by-path, overlap rejection, filter/All/None, Show ignored, Git changed, keyboard navigation/delete/refresh/copy shortcuts, About, recents, presets, Clear, config persistence and restart restore, plus `--smoke`.
+- M5 removes the quadratic tree/selection paths: `Project::entry_selected` is used directly while matching files, folder tri-state comes from a single per-folder count pass, and `all_visible` updates selection sets directly.
+- `tests/perf.rs` generates 20,000 files and asserts list + tree + select-all + tree stays under 3 s; release timing was ~30 ms total (tree ~11 ms) and debug headless UI rows were ready in ~0.7 s.
+- Release artifacts are committed at `dist/linux/{ctxpack,ctxpack-cli}` and `dist/windows/{ctxpack.exe,ctxpack-cli.exe}`; objdump reports no MinGW runtime DLLs; `README.md` is 35 lines.
+- M5 verification ran `dist/windows/ctxpack-cli.exe selftest-wsl` (explicit and default distro) from WSL, `dist/windows/ctxpack.exe --smoke` and `dist/linux/ctxpack --smoke` (exit 0), and the full `scripts/ui-check.sh` (PASS).
 
 ## Unverified
-- Windows binary is cross-compiled for `x86_64-pc-windows-gnu` and `cargo check` passes for that target, but it is not executed here.
-- GUI was verified only headlessly on Linux through MCP and PNG header validation; native appearance, dialogs and Windows GUI paths were not exercised.
-- WSL find/tar/git code is tested for real on Linux with an empty command prefix; `wsl.exe` invocation, distro listing, `printenv HOME` resolution and `CREATE_NO_WINDOW`/`WSL_UTF8` behavior were not run on Windows yet.
-- The native Save/Add-folders dialogs and Ctrl+S/Ctrl+O shortcuts cannot be driven headlessly; `save_workspace_to` (fresh packing, error/issue paths) is unit-tested, but the button-to-dialog flows are not exercised by `scripts/ui-check.sh`.
-- Real Explorer folder drops are not exercised headlessly; the `DroppedFile` handler through `slint::winit_030` is compiled and wired, while the headless backend runs through the same `drop::install()` call.
-- The Windows-only distro ComboBox and `parse_gui_path` distro behavior compile for `x86_64-pc-windows-gnu` but were only run on Linux, where `platform_distros()` returns an empty list.
-- Windows CLI was executed through WSL interop (`selftest-wsl` and `distros`), not from native Windows cmd/PowerShell; its `/home/...` default-distro path parsing was not exercised.
+- Windows binaries were run from WSL through interop (selftest and GUI smoke), not directly from native cmd/PowerShell/Explorer.
+- Native appearance, dialogs, Explorer folder drops, and the Windows-only distro ComboBox/`parse_gui_path` behavior were not exercised; `platform_distros()` returns an empty list on Linux where GUI checks ran.
+- The 20,000-file UI responsiveness was checked headlessly in debug; the release GUI was smoke-tested but not driven through MCP.
+- `printenv HOME` resolution and `CREATE_NO_WINDOW`/`WSL_UTF8` behavior were not directly observed on Windows, though Windows `selftest-wsl` exercised `wsl.exe` distro listing and the WSL find/tar paths.
+- Native Save/Add-folder dialogs and Ctrl+S/Ctrl+O shortcuts cannot be driven headlessly; `save_workspace_to` is unit-tested.
+- Real Explorer folder drops are not exercised headlessly; the `DroppedFile` path through `slint::winit_030` compiles and is wired through `drop::install()`.
