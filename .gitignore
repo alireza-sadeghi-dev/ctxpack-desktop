@@ -40,5 +40,4 @@ desktop.ini
 
 # Local AI tooling (.opencode/opencode.jsonc stays tracked)
 .agents/
-skills-lock.json
 .opencode/node_modules/

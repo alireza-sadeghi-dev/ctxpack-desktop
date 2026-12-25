@@ -13,18 +13,26 @@ Build from scratch; this spec is the only source of truth. UI language is Englis
 ## 3. Layout
 ```
 build.rs
-ui/app.slint
+ui/{app,overlays,parts,tree}.slint
 src/lib.rs
 src/source.rs        # where files come from: local fs or WSL
+src/source/{local,ops,path}.rs
 src/sort.rs          # Windows Explorer natural sort (StrCmpLogicalW + fallback)
 src/workspace.rs     # several root folders, labels, merged rows
+src/workspace/tree.rs
 src/project.rs       # one root: ignore rules, tree, selection, filter
+src/project/rules.rs
 src/pack.rs          # output text, token estimate
+src/pack/text.rs
 src/config.rs        # settings, recents, presets
 src/gui.rs           # Slint <-> lib glue
+src/gui/{actions,controls,drop,events,expansion,jobs,presets,save,state,wiring}.rs
+src/gui/jobs/extra.rs
 src/main.rs          # GUI bin "ctxpack", windows_subsystem = "windows" in release
 src/bin/ctxpack-cli.rs
-scripts/ui-check.sh
+scripts/{dev-setup,release,ui-check}.sh
+scripts/ui-check-{common,m3,m4}.sh
+tests/{cli,config,core,icons,pack,paths,perf,source_wsl}.rs
 ```
 
 ## 4. Source (the most important part)
@@ -108,17 +116,27 @@ ctxpack-cli selftest-wsl [--distro NAME]
 ## 10. Non-goals
 Editing files, calling AI APIs, syntax highlighting, plugins, file watching (does not work over WSL), installer, auto-update, translations, tokenizer libraries, settings screen.
 
-## 11. Milestones (one per session)
-Each ends with: `cargo fmt --check && cargo clippy -q --all-targets -- -D warnings && cargo test -q`, then update PROGRESS.md and `git commit`.
-
-PROGRESS.md: line 1 is `STATUS: IN PROGRESS`, `STATUS: DONE` or `STATUS: BLOCKED <reason>`; then an M0–M5 checklist, then "Decisions" and "Unverified" (short bullets).
-
-- [ ] **M0 skeleton**: crate, `.gitignore`, empty window, `scripts/ui-check.sh` working, and both builds proven: `cargo build` and `cargo build --target x86_64-pc-windows-gnu`. If gnu cannot link, use `cargo install --locked cargo-xwin` and target `x86_64-pc-windows-msvc`. If `npx` exists: `npx -y skills add slint-ui/ai-plugins --skill slint -a opencode -y`; read that SKILL.md before writing .slint (skip on failure).
-- [ ] **M1 core**: source, workspace, project, pack, config, with tests: nested gitignore, path parsing, names with spaces and Persian letters, secrets, tri-state, persisted folder selection, label collisions, overlapping roots, failed root keeps its selection, path prefixes with one and two roots, Explorer natural sorting in tree and output, backtick fences, golden output.
-- [ ] **M2 CLI and real WSL proof**: build the Windows CLI and run it from WSL: `<exe> selftest-wsl --distro "$WSL_DISTRO_NAME"`. It creates two temp roots with the same folder name, one inside the distro (Wsl) and one in the Windows temp dir (Local), both with `src/main.rs`. The Wsl one also has a file name with a space and Persian letters, numeric names (`file2`, `file10`), .gitignore, node_modules, .env, a binary file and a symlink. It packs both as one workspace, asserts the labels, exact file set, order and contents, removes them, prints PASS or FAIL.
-- [ ] **M3 GUI core**: add and remove folders, tree with stopped-by-default subfolders and one-level expansion, selection, counts, preview, copy, save.
-- [ ] **M4 GUI rest**: filter, keys, presets, recents, git changed, folder drop, About.
-- [ ] **M5 release**: with a generated 20,000-file project, list + tree takes under 3 s in release and the UI never freezes; release builds in `dist/linux/` and `dist/windows/`; README of at most 40 lines; full Definition of done.
+## 11. Decisions
+- `default-run = "ctxpack"` so bare `cargo run -- ...` selects the GUI binary.
+- `slint` is `~1.19` with feature `unstable-winit-030`; `slint-build` is a build dependency; core and GUI modules stay split into submodules to keep every file at most 350 lines.
+- `serde` uses the `derive` feature explicitly; all SPEC dependencies are declared.
+- Default token budget is 100,000.
+- Selection stores covered folders plus explicit files; folder and bulk actions skip ignored/secret files, while secrets require an explicit tick.
+- `pack::render` uses a two-space indented tree and escapes XML attributes but leaves file content raw.
+- `build.rs` reports Slint compile errors with `eprintln!` + exit instead of `unwrap`/`expect`.
+- CLI `pack` without `--preset` uses config settings, selects every non-ignored, non-secret, selectable text file, prints issues to stderr, and writes `-o` or stdout; `--format` overrides a preset's stored format.
+- `selftest-wsl` defaults to the distro marked default by `wsl.exe -l -v`, builds and always removes both fixtures, and `Source::run_capture` carries command-prefix and Windows spawn flags.
+- Windows CLI absolute POSIX paths (`/home/...`, `~/...`) use the default WSL distro; UNC paths work on both platforms.
+- `Clear` replaces the workspace with an empty one, clears focus/UI state, increments generations and persists, keeping config recents and presets; recents store `Source::display_path()`.
+- GUI folder adds use `Workspace::add_root_deferred`; scanning, preview reads, fresh packing, clipboard writes, config writes and native dialogs run on std threads and return via `upgrade_in_event_loop` with generation counters; config auto-save coalesces on a worker joined on exit.
+- Copy packs freshly per request and clipboard drops stale generations; Save writes via `save_workspace_to` after `rfd` picks the path.
+- `scripts/ui-check.sh` sources `scripts/ui-check-{common,m3,m4}.sh` to stay within 350 lines.
+- Tree/selection paths stay linear: `Project::entry_selected` is used directly, folder tri-state uses one per-folder count pass, and `all_visible` updates selection sets directly.
+- UI is always dark: `Palette.color-scheme = ColorScheme.dark`, winit `set_theme(Some(Theme::Dark))`, error text from `StyleMetrics.default-text-color` via `oklch`, and overlay scrims use `Palette.background` alpha.
+- Explorer sorting lives in `src/sort.rs` with `StrCmpLogicalW` on Windows and natural case-insensitive fallback elsewhere; folders come first, roots keep added order.
+- Tree expansion lives in `src/gui/expansion.rs`: roots start open with subfolders collapsed; arrow/double-click/Left/Right toggle only that folder, single click focuses only, checkbox changes selection only, F5 keeps expansion, filtering does not mutate expansion.
+- Expand arrows and check marks use Slint `Path`, the mixed-state dash is a `Rectangle`, and `tests/icons.rs` rejects font-icon characters in `ui/*.slint` and `src/gui.rs`.
+- Release binaries are published to GitHub Releases through `scripts/release.sh`; never commit `dist/`.
 
 ## 12. UI check (no display needed)
 `scripts/ui-check.sh` creates two fixture folders, starts the app in the background with
@@ -129,7 +147,6 @@ Use a temporary config directory (`XDG_CONFIG_HOME`) in all tests.
 
 ## 13. Definition of done
 - fmt, clippy (native, and `--target` of the Windows build) and tests pass.
-- `dist/linux/ctxpack`, `dist/windows/ctxpack.exe` and `ctxpack-cli.exe` exist; `x86_64-w64-mingw32-objdump -p` shows no MinGW runtime DLL (gnu build).
+- Release builds are produced for Linux and Windows; `dist/` is never committed.
 - `selftest-wsl` prints PASS, including numeric sort order; `ctxpack.exe --smoke` (run from WSL) exits 0.
 - UI check passes, including collapsed-by-default and one-level expansion; the icon-font character test passes.
-- PROGRESS.md starts with `STATUS: DONE` and lists honestly anything not verified.

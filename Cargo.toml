@@ -1,6 +1,6 @@
 [package]
 name = "ctxpack"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 default-run = "ctxpack"
 
@@ -32,3 +32,8 @@ slint-build = "~1.19"
 
 [dev-dependencies]
 tempfile = "3.27.0"
+
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1
