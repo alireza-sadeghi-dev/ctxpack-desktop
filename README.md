@@ -1,5 +1,7 @@
 # ctxpack
 
+<p align="center"><a href="README.fa.md">راهنمای این برنامه را به زبان فارسی بخوانید</a></p>
+
 <p align="center"><img src="docs/notice-en.svg" width="720" alt="This project was built entirely with AI, with minimal human involvement. Use it at your own risk."></p>
 
 ctxpack is a desktop app for Windows and Linux. It picks files from one or more local or WSL folders and packs them into one Markdown or XML text to paste into an AI chat. Use it when you need to send a chosen set of project files to an AI service without uploading a whole folder.
@@ -112,4 +114,4 @@ It stores `settings.excluded_dirs` (default `.git`, `node_modules`, `target`, `.
 
 ctxpack is licensed under the MIT License, Copyright (c) 2026 Alireza Sadeghi. See [LICENSE](LICENSE). Dependencies keep their own licenses. Slint `~1.19` is offered under GPL-3.0-only, the Slint Royalty-free Desktop, Mobile, and Web Applications License 2.0, or the Slint Software License 3.0.5 (which requires a paid license plan). This app uses the royalty-free option; its attribution condition is displaying `AboutSlint` in an About screen or dialog, or a Slint attribution badge on a public webpage. This app shows `AboutSlint` in the `About` dialog.
 
-Persian: [README.fa.md](README.fa.md). Developers: [DEVELOPMENT.md](DEVELOPMENT.md). Specification: [SPEC.md](SPEC.md). Agent rules: [AGENTS.md](AGENTS.md).
+Developers: [DEVELOPMENT.md](DEVELOPMENT.md). Specification: [SPEC.md](SPEC.md). Agent rules: [AGENTS.md](AGENTS.md).

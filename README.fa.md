@@ -1,5 +1,7 @@
 # ctxpack
 
+<p align="center"><a href="README.md">Read this guide in English</a></p>
+
 <div dir="rtl">
 
 <p align="center"><img src="docs/notice-fa.svg" width="720" alt="این پروژه به طور کامل با هوش مصنوعی و با کمترین دخالت انسانی ساخته شده است. مسئولیت استفاده از آن بر عهده خود شماست."></p>
@@ -126,6 +128,6 @@ ctxpack-cli selftest-wsl --distro <distro>
 
 ctxpack تحت مجوز MIT است، Copyright (c) 2026 Alireza Sadeghi. فایل [LICENSE](LICENSE) را ببینید. وابستگی‌ها مجوزهای خودشان را دارند. Slint `~1.19` تحت GPL-3.0-only، یا Slint Royalty-free Desktop, Mobile, and Web Applications License 2.0، یا Slint Software License 3.0.5 ارائه می‌شود (مجوز اخیر به طرح مجوز پرداختی نیاز دارد). این برنامه از گزینه royalty-free استفاده می‌کند؛ شرط attribution آن نمایش `AboutSlint` در صفحه یا دیالوگ About، یا نشان attribution مربوط به Slint در یک صفحه عمومی وب است. این برنامه `AboutSlint` را در دیالوگ `About` نشان می‌دهد.
 
-انگلیسی: [README.md](README.md). توسعه‌دهندگان: [DEVELOPMENT.md](DEVELOPMENT.md). مشخصات: [SPEC.md](SPEC.md). قواعد عامل: [AGENTS.md](AGENTS.md).
+توسعه‌دهندگان: [DEVELOPMENT.md](DEVELOPMENT.md). مشخصات: [SPEC.md](SPEC.md). قواعد عامل: [AGENTS.md](AGENTS.md).
 
 </div>
