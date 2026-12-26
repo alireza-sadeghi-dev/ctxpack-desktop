@@ -111,7 +111,7 @@ ctxpack-cli pack <path>... [--format md|xml] [-o FILE]
 ctxpack-cli pack --preset NAME [--format md|xml] [-o FILE]
 ctxpack-cli selftest-wsl [--distro NAME]
 ```
-`pack` without a preset takes every text file that is not ignored and not secret; content-secret files are skipped with a warning naming them. `pack --preset` strips secret/ignored/missing selections and warns; explicitly selected content-secret files are redacted and reported. Parse arguments by hand.
+`pack` without a preset takes every text file that is not ignored and not secret; content-secret files are skipped with a warning naming them. `pack --preset` strips secret/ignored/missing selections and warns; content-secret files are still skipped and named. Parse arguments by hand.
 
 ## 10. Non-goals
 Editing files, calling AI APIs, syntax highlighting, plugins, file watching (does not work over WSL), installer, auto-update, translations, tokenizer libraries, settings screen.
@@ -121,17 +121,15 @@ Editing files, calling AI APIs, syntax highlighting, plugins, file watching (doe
 - `slint` is `~1.19` with feature `unstable-winit-030`; `slint-build` is a build dependency; core and GUI modules stay split into submodules to keep every file at most 350 lines.
 - `serde` uses the `derive` feature explicitly; all SPEC dependencies are declared.
 - Default token budget is 100,000.
-- Selection stores covered folders plus explicit files; folder and bulk actions skip ignored/secret files, while secrets require an explicit tick; content-secret files are marked secret and redacted when packed or previewed.
-- Git changed invokes Git with repository fsmonitor/untracked cache disabled, `--no-ext-diff --no-textconv`, isolated global/system config, and dangerous environment variables cleared (via `env` inside WSL).
 - Secret detection covers common credential paths plus content patterns (private keys, prefixed/high-entropy tokens, sensitive key assignments); content-secret files are redacted and reported. Code-like false positives are ignored: inline `-----BEGIN` literals, short lowercase or dotted unquoted values, and high-entropy tokens inside URLs.
-- Restored/preset selections are sanitized after scan; CLI `--preset` warns about stripped entries. The GUI auto-saved workspace keeps explicit secret file selections until restore sanitization strips them; presets save sanitized selections.
+- The GUI auto-saved workspace keeps explicit secret file selections until restore sanitization strips them; presets save sanitized selections.
 - Ignored files are excluded from All, Git changed, and folder tri-state/selection even when shown.
 - `.opencode/opencode.jsonc` uses one explicit V2 `permissions` array (last matching rule wins) with hard denies for destructive shell/read/external actions, allowing safe git status/diff/ls-files, task git add/commit, and the cargo registry and `/tmp`; git deny rules are anchored to `git <subcommand> *` so commit messages containing subcommand words are allowed.
 - `scripts/dev-setup.sh` verifies pinned rustup-init checksums and pins Rust 1.101.0; the `skills` CLI is pinned to 1.12.2, the skill source to commit `c2991ef3275c01ff92e74e44fecd623ec6aca621`, and the installed skill hash is verified.
 - Tests cover fsmonitor hardening, secret path/content detection/redaction, restored selection sanitization, ignored bulk selection, OpenCode policy patterns, and setup pins.
 - `pack::render` uses a two-space indented tree and escapes XML attributes but leaves file content raw.
 - `build.rs` reports Slint compile errors with `eprintln!` + exit instead of `unwrap`/`expect`.
-- CLI `pack` without `--preset` uses config settings, selects every non-ignored, non-secret, selectable text file, prints issues to stderr, and writes `-o` or stdout; `--format` overrides a preset's stored format.
+- CLI `pack` uses config settings; `--format` overrides a preset's stored format.
 - `selftest-wsl` defaults to the distro marked default by `wsl.exe -l -v`, builds and always removes both fixtures, and `Source::run_capture` carries command-prefix and Windows spawn flags.
 - Windows CLI absolute POSIX paths (`/home/...`, `~/...`) use the default WSL distro; UNC paths work on both platforms.
 - `Clear` replaces the workspace with an empty one, clears focus/UI state, increments generations and persists, keeping config recents and presets; recents store `Source::display_path()`.
@@ -139,14 +137,11 @@ Editing files, calling AI APIs, syntax highlighting, plugins, file watching (doe
 - Copy packs freshly per request and clipboard drops stale generations; Save writes via `save_workspace_to` after `rfd` picks the path.
 - `scripts/ui-check.sh` sources `scripts/ui-check-{common,m3,m4}.sh` to stay within 350 lines.
 - Tree/selection paths stay linear: `Project::entry_selected` is used directly, folder tri-state uses one per-folder count pass, and `all_visible` updates selection sets directly.
-- UI is always dark: `Palette.color-scheme = ColorScheme.dark`, winit `set_theme(Some(Theme::Dark))`, error text from `StyleMetrics.default-text-color` via `oklch`, and overlay scrims use `Palette.background` alpha.
-- Explorer sorting lives in `src/sort.rs` with `StrCmpLogicalW` on Windows and natural case-insensitive fallback elsewhere; folders come first, roots keep added order.
-- Tree expansion lives in `src/gui/expansion.rs`: roots start open with subfolders collapsed; arrow/double-click/Left/Right toggle only that folder, single click focuses only, checkbox changes selection only, F5 keeps expansion, filtering does not mutate expansion.
-- Expand arrows and check marks use Slint `Path`, the mixed-state dash is a `Rectangle`, and `tests/icons.rs` rejects font-icon characters in `ui/*.slint` and `src/gui.rs`.
+- UI error text uses `StyleMetrics.default-text-color` via `oklch`, and overlay scrims use `Palette.background` alpha.
 - Release binaries are published to GitHub Releases through `scripts/release.sh`; never commit `dist/`.
 
 ## 12. UI check (no display needed)
-`scripts/ui-check.sh` creates two fixture folders, starts the app in the background with
+`scripts/ui-check.sh` creates fixture folders (`alpha`, `beta`, `repo`) and temporary config directories, starts the app in the background with
 `SLINT_EMIT_DEBUG_INFO=1 SLINT_MCP_PORT=8080 SLINT_BACKEND=headless cargo run -q --features slint/mcp -- <folder1> <folder2>`,
 talks to `http://127.0.0.1:8080/mcp` with curl (initialize, tools/list, then the listed tools), and kills the app. Start, query and kill happen inside one script run. If the headless backend name has changed, check `i-slint-backend-testing` in the cargo registry.
 Check the empty state, both root rows, removing one root, Explorer sort order, collapsed-by-default tree and one-level expansion, tri-state after clicking a folder, token total, filter. Take a screenshot, decode it to a PNG and look at it if your model accepts images; otherwise assert on the element tree.
