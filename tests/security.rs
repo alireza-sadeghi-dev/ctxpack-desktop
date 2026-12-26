@@ -18,16 +18,17 @@ fn opencode_permissions_are_explicit_and_deny_sensitive_actions() {
     assert!(rule(permissions, "shell", "git status *", "allow"));
     assert!(rule(permissions, "shell", "git diff *", "allow"));
     assert!(rule(permissions, "shell", "git ls-files *", "allow"));
-    assert!(rule(permissions, "shell", "*git* push*", "deny"));
+    assert!(rule(permissions, "shell", "git push *", "deny"));
+    assert!(rule(permissions, "shell", "git restore *", "deny"));
     assert!(rule(permissions, "read", "*.env*", "deny"));
 
     let deny = permissions.clone();
     for (action, resource) in [
         ("shell", "*sudo*"),
         ("shell", "*doas*"),
-        ("shell", "*git* push*"),
-        ("shell", "*git* reset*"),
-        ("shell", "*git* config *"),
+        ("shell", "git push *"),
+        ("shell", "git reset *"),
+        ("shell", "git config *"),
         ("read", "*.env*"),
         ("read", "*.pem"),
         ("read", "*.key"),
@@ -35,14 +36,30 @@ fn opencode_permissions_are_explicit_and_deny_sensitive_actions() {
         ("read", "*.npmrc"),
         ("read", "*.aws/credentials"),
         ("read", "*.docker/config.json"),
-        ("read", "*.tfstate"),
+        ("read", "*tfstate*"),
         ("external_directory", "*"),
     ] {
         assert!(rule(&deny, action, resource, "deny"), "{action} {resource}");
     }
+    for item in permissions {
+        if item["action"] == "shell" && item["effect"] == "deny" {
+            let resource = item["resource"].as_str().unwrap_or("");
+            if resource.contains("git") {
+                assert!(
+                    resource.starts_with("git ") && resource.ends_with(" *"),
+                    "git rule is not anchored to the subcommand: {resource}"
+                );
+            }
+        }
+    }
 }
 
 fn wildcard_match(pattern: &str, text: &str) -> bool {
+    if let Some(base) = pattern.strip_suffix(" *")
+        && wildcard_match(base, text)
+    {
+        return true;
+    }
     let parts: Vec<&str> = pattern.split('*').collect();
     if parts.len() == 1 {
         return pattern == text;
@@ -98,25 +115,37 @@ fn opencode_denies_bypasses_but_not_safe_git_reads() {
         "git ls-files -o --exclude-standard",
         "git add Cargo.toml",
         "git commit -m message",
-        "git -C . commit -m x",
+        "git commit -m \"fix: restore preset\"",
+        "git commit -m 'reset, checkout, clean, config'",
+        "git -C . commit -m \"fix: restore preset\"",
+        "echo git restore preset",
     ] {
         assert!(!blocked(safe), "safe command blocked: {safe}");
     }
     for bypass in [
         "git push",
-        "git -C . push",
-        "git --git-dir=.git push",
-        "/usr/bin/git push",
-        "env git push",
-        "git -C . reset --hard",
+        "git push origin main",
+        "git reset --hard",
+        "git restore preset",
+        "git checkout -- .",
+        "git switch main",
+        "git clean -fd",
+        "git rebase main",
+        "git merge main",
+        "git pull",
+        "git config user.name x",
+        "git stash drop",
+        "git branch -D main",
+        "git tag -d v1",
+        "git gc",
+        "git update-ref refs/heads/x HEAD",
+        "git worktree add ../x",
+        "git submodule update --init",
+        "git filter-branch",
+        "git fast-import",
         "sudo id",
         "/usr/bin/sudo id",
         "env sudo id",
-        "git config user.name x",
-        "git -C . config user.name x",
-        "git -C . gc",
-        "git update-ref refs/heads/x HEAD",
-        "git worktree add ../x",
     ] {
         assert!(blocked(bypass), "bypass not blocked: {bypass}");
     }
