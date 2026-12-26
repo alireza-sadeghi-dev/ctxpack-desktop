@@ -21,8 +21,9 @@ const TOKEN_PREFIXES: &[&str] = &[
 ];
 
 fn is_private_key_line(line: &str) -> bool {
-    let lower = line.to_lowercase();
-    lower.contains("-----begin") && lower.contains("private key") && lower.contains("-----")
+    let trimmed = line.trim();
+    let lower = trimmed.to_lowercase();
+    lower.starts_with("-----begin") && lower.contains("private key") && lower.contains("-----")
 }
 
 fn contains_prefixed_token(line: &str) -> bool {
@@ -130,6 +131,7 @@ fn secret_value(value: &str) -> bool {
     if trimmed.chars().any(|c| c.is_whitespace())
         || trimmed.starts_with('&')
         || trimmed.contains(['(', ')', '{', '}', '[', ']', '<', '>', '=', ':', ',', ';'])
+        || trimmed.contains('.')
     {
         return false;
     }
@@ -141,7 +143,25 @@ fn secret_value(value: &str) -> bool {
     {
         return false;
     }
+    if trimmed.len() < 8
+        && !trimmed
+            .chars()
+            .any(|c| c.is_ascii_digit() || c.is_ascii_uppercase())
+    {
+        return false;
+    }
     true
+}
+
+fn inside_url(text: &str, at: usize) -> bool {
+    let prefix = &text[..at];
+    let segment = prefix
+        .rsplit(|c: char| {
+            c.is_whitespace() || matches!(c, ')' | ']' | '>' | '"' | '\'' | '`' | '<')
+        })
+        .next()
+        .unwrap_or(prefix);
+    segment.contains("://")
 }
 
 fn high_entropy_token(text: &str) -> bool {
@@ -161,7 +181,7 @@ fn high_entropy_token(text: &str) -> bool {
         {
             end += 1;
         }
-        if end.saturating_sub(start) >= 32 {
+        if end.saturating_sub(start) >= 32 && !inside_url(text, start) {
             let token = &bytes[start..end];
             let has_lower = token.iter().any(|b| b.is_ascii_lowercase());
             let has_upper = token.iter().any(|b| b.is_ascii_uppercase());

@@ -1,6 +1,6 @@
 use ctxpack::config::{SavedRoot, SavedWorkspace, Settings};
 use ctxpack::pack::Format;
-use ctxpack::project::{Project, Selection, TriState};
+use ctxpack::project::{Project, Selection, TriState, has_secret_content};
 use ctxpack::source::{ParsedPath, Source};
 use ctxpack::workspace::Workspace;
 use std::fs;
@@ -157,7 +157,7 @@ fn content_secret_detection_avoids_code_false_positives() {
     write(
         root,
         "leak.txt",
-        "const API_KEY: &str = \"ghp_abcdefghijklmnop\";\n",
+        &format!("const API_KEY: &str = \"{}abcdefghijklmnop\";\n", "ghp_"),
     );
     let project = Project::new(
         Source::local(root),
@@ -168,6 +168,58 @@ fn content_secret_detection_avoids_code_false_positives() {
     assert!(!entry(&project, "main.rs").secret);
     assert!(!entry(&project, "notes.txt").secret);
     assert!(entry(&project, "leak.txt").secret);
+}
+
+#[test]
+fn repository_lock_files_are_not_flagged_as_content_secrets() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    for name in ["Cargo.lock", "skills-lock.json"] {
+        let text = fs::read_to_string(root.join(name)).unwrap();
+        assert!(!has_secret_content(&text), "{name}");
+    }
+}
+
+#[test]
+fn content_secret_detection_avoids_fields_inline_headers_short_values_and_urls() {
+    let tmp = tempdir().unwrap();
+    let root = tmp.path();
+    write(
+        root,
+        "fields.rs",
+        "content_secret: root\nsecret: entry.secret\nlet token_len = rest;\n",
+    );
+    write(
+        root,
+        "inline.txt",
+        "let header = \"-----BEGIN PRIVATE KEY-----\";\n",
+    );
+    write(root, "values.txt", "password = root\ntoken = abc.def\n");
+    write(
+        root,
+        "url.txt",
+        "const endpoint = \"https://example.com/AbCdEfGh12345678IjKlMnOp90123456\";\n",
+    );
+    write(
+        root,
+        "entropy.txt",
+        &format!(
+            "let value = \"{}{}\";\n",
+            "AbCdEfGh12345678", "IjKlMnOp90123456"
+        ),
+    );
+    write(root, "quoted.txt", "password = \"abc.def\"\n");
+    let project = Project::new(
+        Source::local(root),
+        "root".into(),
+        Selection::default(),
+        &Settings::default(),
+    );
+    for name in ["fields.rs", "inline.txt", "values.txt", "url.txt"] {
+        assert!(!entry(&project, name).secret, "{name}");
+    }
+    for name in ["entropy.txt", "quoted.txt"] {
+        assert!(entry(&project, name).secret, "{name}");
+    }
 }
 
 #[test]

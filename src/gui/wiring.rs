@@ -206,7 +206,7 @@ impl Gui {
             if !st.initialized {
                 return;
             }
-            st.config.workspace = st.workspace.to_saved();
+            st.config.workspace = st.workspace.to_saved_preserving_selection();
             st.config.clone()
         };
         let _ = self.saver_tx.send(snapshot);

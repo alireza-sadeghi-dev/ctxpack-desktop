@@ -177,6 +177,14 @@ impl Workspace {
     }
 
     pub fn to_saved(&self) -> SavedWorkspace {
+        self.to_saved_with(true)
+    }
+
+    pub fn to_saved_preserving_selection(&self) -> SavedWorkspace {
+        self.to_saved_with(false)
+    }
+
+    fn to_saved_with(&self, sanitize: bool) -> SavedWorkspace {
         let roots = self
             .roots
             .iter()
@@ -186,12 +194,16 @@ impl Workspace {
                     SourceKind::Wsl { distro } => (root.source.root.clone(), Some(distro.clone())),
                 };
                 let mut selection = root.selection.clone();
-                selection.files.retain(|path| {
-                    root.files
-                        .iter()
-                        .find(|entry| entry.rel_path == *path)
-                        .is_some_and(|entry| entry.selectable() && !entry.secret && !entry.ignored)
-                });
+                if sanitize {
+                    selection.files.retain(|path| {
+                        root.files
+                            .iter()
+                            .find(|entry| entry.rel_path == *path)
+                            .is_some_and(|entry| {
+                                entry.selectable() && !entry.secret && !entry.ignored
+                            })
+                    });
+                }
                 SavedRoot {
                     path,
                     distro,

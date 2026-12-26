@@ -123,10 +123,10 @@ Editing files, calling AI APIs, syntax highlighting, plugins, file watching (doe
 - Default token budget is 100,000.
 - Selection stores covered folders plus explicit files; folder and bulk actions skip ignored/secret files, while secrets require an explicit tick; content-secret files are marked secret and redacted when packed or previewed.
 - Git changed invokes Git with repository fsmonitor/untracked cache disabled, `--no-ext-diff --no-textconv`, isolated global/system config, and dangerous environment variables cleared (via `env` inside WSL).
-- Secret detection covers common credential paths plus content patterns (private keys, prefixed/high-entropy tokens, sensitive key assignments); content-secret files are redacted and reported.
-- Restored/preset selections are sanitized after scan; CLI `--preset` warns about stripped entries.
+- Secret detection covers common credential paths plus content patterns (private keys, prefixed/high-entropy tokens, sensitive key assignments); content-secret files are redacted and reported. Code-like false positives are ignored: inline `-----BEGIN` literals, short lowercase or dotted unquoted values, and high-entropy tokens inside URLs.
+- Restored/preset selections are sanitized after scan; CLI `--preset` warns about stripped entries. The GUI auto-saved workspace keeps explicit secret file selections until restore sanitization strips them; presets save sanitized selections.
 - Ignored files are excluded from All, Git changed, and folder tri-state/selection even when shown.
-- `.opencode/opencode.jsonc` uses explicit V2 permissions plus hard-deny policies for shell/read/external directory, allowing only read-only git status/diff/ls-files.
+- `.opencode/opencode.jsonc` uses one explicit V2 `permissions` array (last matching rule wins) with hard denies for destructive shell/read/external actions, allowing safe git status/diff/ls-files, task git add/commit, and the cargo registry and `/tmp`.
 - `scripts/dev-setup.sh` verifies pinned rustup-init checksums and pins Rust 1.101.0; the `skills` CLI is pinned to 1.12.2, the skill source to commit `c2991ef3275c01ff92e74e44fecd623ec6aca621`, and the installed skill hash is verified.
 - Tests cover fsmonitor hardening, secret path/content detection/redaction, restored selection sanitization, ignored bulk selection, OpenCode policy patterns, and setup pins.
 - `pack::render` uses a two-space indented tree and escapes XML attributes but leaves file content raw.

@@ -21,16 +21,12 @@ fn opencode_permissions_are_explicit_and_deny_sensitive_actions() {
     assert!(rule(permissions, "shell", "*git* push*", "deny"));
     assert!(rule(permissions, "read", "*.env*", "deny"));
 
-    let policies = config["policies"].as_array().unwrap();
-    let deny: Vec<Value> = policies
-        .iter()
-        .flat_map(|policy| policy["permissions"].as_array().unwrap().clone())
-        .collect();
+    let deny = permissions.clone();
     for (action, resource) in [
         ("shell", "*sudo*"),
         ("shell", "*doas*"),
         ("shell", "*git* push*"),
-        ("shell", "*git* commit*"),
+        ("shell", "*git* reset*"),
         ("shell", "*git* config *"),
         ("read", "*.env*"),
         ("read", "*.pem"),
@@ -81,12 +77,12 @@ fn wildcard_match(pattern: &str, text: &str) -> bool {
 fn opencode_denies_bypasses_but_not_safe_git_reads() {
     let raw = include_str!("../.opencode/opencode.jsonc");
     let config: Value = serde_json::from_str(raw).unwrap();
-    let deny: Vec<Value> = config["policies"]
+    let deny: Vec<Value> = config["permissions"]
         .as_array()
         .unwrap()
         .iter()
-        .flat_map(|policy| policy["permissions"].as_array().unwrap().clone())
         .filter(|rule| rule["effect"] == "deny")
+        .cloned()
         .collect();
     let blocked = |command: &str| {
         deny.iter().any(|rule| {
@@ -100,6 +96,9 @@ fn opencode_denies_bypasses_but_not_safe_git_reads() {
         "git diff --format=shortstat",
         "git diff -- config.rs",
         "git ls-files -o --exclude-standard",
+        "git add Cargo.toml",
+        "git commit -m message",
+        "git -C . commit -m x",
     ] {
         assert!(!blocked(safe), "safe command blocked: {safe}");
     }
@@ -109,8 +108,7 @@ fn opencode_denies_bypasses_but_not_safe_git_reads() {
         "git --git-dir=.git push",
         "/usr/bin/git push",
         "env git push",
-        "git -C . commit -m x",
-        "git add .",
+        "git -C . reset --hard",
         "sudo id",
         "/usr/bin/sudo id",
         "env sudo id",
