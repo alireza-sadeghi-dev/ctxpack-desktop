@@ -138,7 +138,7 @@ Editing files, calling AI APIs, syntax highlighting, plugins, file watching (doe
 - `scripts/ui-check.sh` sources `scripts/ui-check-{common,m3,m4}.sh` to stay within 350 lines.
 - Tree/selection paths stay linear: `Project::entry_selected` is used directly, folder tri-state uses one per-folder count pass, and `all_visible` updates selection sets directly.
 - UI error text uses `StyleMetrics.default-text-color` via `oklch`, and overlay scrims use `Palette.background` alpha.
-- Release binaries are published to GitHub Releases through `scripts/release.sh`; never commit `dist/`.
+- Release binaries are published to GitHub Releases through `scripts/release.sh` with `LICENSE` included in each archive; never commit `dist/`.
 
 ## 12. UI check (no display needed)
 `scripts/ui-check.sh` creates fixture folders (`alpha`, `beta`, `repo`) and temporary config directories, starts the app in the background with

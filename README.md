@@ -10,7 +10,7 @@ ctxpack is a desktop app for Windows and Linux. It picks files from one or more 
 
 ## Download and run
 
-Prebuilt binaries are on [GitHub Releases](https://github.com/alireza-sadeghi-dev/ctxpack-desktop/releases). Each release contains `ctxpack-v<version>-windows-x86_64.zip` (`ctxpack.exe`, `ctxpack-cli.exe`), `ctxpack-v<version>-linux-x86_64.tar.gz` (`ctxpack`, `ctxpack-cli`), and `SHA256SUMS`.
+Prebuilt binaries are on [GitHub Releases](https://github.com/alireza-sadeghi-dev/ctxpack-desktop/releases). Each release contains `ctxpack-v<version>-windows-x86_64.zip` (`ctxpack.exe`, `ctxpack-cli.exe`, `LICENSE`), `ctxpack-v<version>-linux-x86_64.tar.gz` (`ctxpack`, `ctxpack-cli`, `LICENSE`), and `SHA256SUMS`.
 
 Requirements: Windows x86_64 (WSL installed with a Linux distro for WSL folders), or Linux x86_64 with a graphical desktop. The Linux binary may require a recent glibc version.
 

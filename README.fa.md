@@ -16,7 +16,7 @@ ctxpack یک برنامه دسکتاپ برای Windows و Linux است. فای�
 
 ## دانلود و اجرا
 
-فایل‌های اجرایی آماده در [GitHub Releases](https://github.com/alireza-sadeghi-dev/ctxpack-desktop/releases) در دسترس هستند. هر نسخه شامل این‌هاست: `ctxpack-v<version>-windows-x86_64.zip` (شامل `ctxpack.exe` و `ctxpack-cli.exe`)، `ctxpack-v<version>-linux-x86_64.tar.gz` (شامل `ctxpack` و `ctxpack-cli`) و `SHA256SUMS`.
+فایل‌های اجرایی آماده در [GitHub Releases](https://github.com/alireza-sadeghi-dev/ctxpack-desktop/releases) در دسترس هستند. هر نسخه شامل این‌هاست: `ctxpack-v<version>-windows-x86_64.zip` (شامل `ctxpack.exe`، `ctxpack-cli.exe` و `LICENSE`)، `ctxpack-v<version>-linux-x86_64.tar.gz` (شامل `ctxpack`، `ctxpack-cli` و `LICENSE`) و `SHA256SUMS`.
 
 پیش‌نیازها: Windows x86_64 (برای پوشه‌های WSL باید WSL با یک توزیع Linux نصب باشد)، یا Linux x86_64 با میزکار گرافیکی. فایل اجرایی Linux ممکن است به نسخه جدید glibc نیاز داشته باشد.
 

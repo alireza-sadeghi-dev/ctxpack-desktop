@@ -105,7 +105,7 @@ Run all tests with `cargo test -q`. Run one integration test with `cargo test --
 
 1. Raise `version` in `Cargo.toml`, run `cargo build` so `Cargo.lock` updates, run `cargo test -q`, and commit with a clean working tree.
 2. Log in once with `gh auth login`.
-3. Run `bash scripts/release.sh`. It checks `gh`, the clean tree, the version, and that the release does not exist; runs `cargo test -q --locked`; builds Linux and `x86_64-pc-windows-gnu` release binaries; runs Windows `selftest-wsl` when `WSL_DISTRO_NAME` is set; writes `dist/release/ctxpack-v<version>-{windows-x86_64.zip,linux-x86_64.tar.gz}` and `SHA256SUMS`; then runs `git push` and `gh release create`. Never commit `dist/`.
+3. Run `bash scripts/release.sh`. It checks `gh`, the clean tree, the version, and that the release does not exist; runs `cargo test -q --locked`; builds Linux and `x86_64-pc-windows-gnu` release binaries; runs Windows `selftest-wsl` when `WSL_DISTRO_NAME` is set; writes `dist/release/ctxpack-v<version>-{windows-x86_64.zip,linux-x86_64.tar.gz}` (each including `LICENSE`) and `SHA256SUMS`; then runs `git push` and `gh release create`. Never commit `dist/`.
 
 The Linux binary may require a glibc at least as new as the build machine's.
 
