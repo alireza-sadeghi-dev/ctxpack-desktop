@@ -175,3 +175,135 @@ fn dev_setup_and_docs_pin_and_verify_tools() {
     assert!(docs.contains("skills@1.12.2"));
     assert!(docs.contains("c2991ef3275c01ff92e74e44fecd623ec6aca621"));
 }
+
+#[cfg(unix)]
+#[test]
+fn release_script_packages_both_binaries_and_license() {
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt;
+    use std::path::Path;
+    use std::process::Command;
+
+    use tempfile::tempdir;
+
+    let tmp = tempdir().unwrap();
+    let repo = tmp.path().join("repo");
+    let bare = tmp.path().join("origin.git");
+    let bin = tmp.path().join("bin");
+    let home = tmp.path().join("home");
+    fs::create_dir_all(repo.join("scripts")).unwrap();
+    fs::create_dir_all(repo.join("target/release")).unwrap();
+    fs::create_dir_all(repo.join("target/x86_64-pc-windows-gnu/release")).unwrap();
+    fs::create_dir_all(&bin).unwrap();
+    fs::create_dir_all(&home).unwrap();
+
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    fs::copy(
+        root.join("scripts/release.sh"),
+        repo.join("scripts/release.sh"),
+    )
+    .unwrap();
+    fs::copy(root.join("LICENSE"), repo.join("LICENSE")).unwrap();
+    fs::write(
+        repo.join("Cargo.toml"),
+        "[package]\nname = \"ctxpack\"\nversion = \"9.9.9\"\n",
+    )
+    .unwrap();
+    fs::write(repo.join(".gitignore"), "/target/\n/dist/\n").unwrap();
+    for (path, content) in [
+        ("target/release/ctxpack", "linux-gui"),
+        ("target/release/ctxpack-cli", "linux-cli"),
+        (
+            "target/x86_64-pc-windows-gnu/release/ctxpack.exe",
+            "windows-gui",
+        ),
+        (
+            "target/x86_64-pc-windows-gnu/release/ctxpack-cli.exe",
+            "windows-cli",
+        ),
+    ] {
+        fs::write(repo.join(path), content).unwrap();
+    }
+
+    let gh = bin.join("gh");
+    fs::write(
+        &gh,
+        "#!/usr/bin/env bash\nif [ \"$1 $2\" = \"release view\" ]; then exit 1; fi\nexit 0\n",
+    )
+    .unwrap();
+    fs::set_permissions(&gh, fs::Permissions::from_mode(0o755)).unwrap();
+    for name in ["cargo", "rustc"] {
+        let stub = bin.join(name);
+        fs::write(&stub, "#!/usr/bin/env bash\nexit 0\n").unwrap();
+        fs::set_permissions(&stub, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    let git = |dir: &Path, args: &[&str]| {
+        let out = Command::new("git")
+            .args(args)
+            .current_dir(dir)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "git {args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    };
+    git(tmp.path(), &["init", "--bare", bare.to_str().unwrap()]);
+    git(&repo, &["init", "-b", "main"]);
+    git(&repo, &["config", "user.name", "Test"]);
+    git(&repo, &["config", "user.email", "test@example.com"]);
+    git(&repo, &["add", "."]);
+    git(&repo, &["commit", "-m", "test"]);
+    git(&repo, &["remote", "add", "origin", bare.to_str().unwrap()]);
+    git(&repo, &["push", "-u", "origin", "main"]);
+
+    let path = format!(
+        "{}:{}",
+        bin.display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let out = Command::new("bash")
+        .arg("scripts/release.sh")
+        .current_dir(&repo)
+        .env("PATH", path)
+        .env("HOME", &home)
+        .env_remove("WSL_DISTRO_NAME")
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "release.sh failed:\nstdout:\n{}\nstderr:\n{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+
+    let rel = repo.join("dist/release");
+    let check = r#"
+import sys, tarfile, zipfile
+rel, license_path = sys.argv[1], sys.argv[2]
+expected = open(license_path, "rb").read()
+with zipfile.ZipFile(f"{rel}/ctxpack-v9.9.9-windows-x86_64.zip") as z:
+    assert sorted(z.namelist()) == ["LICENSE", "ctxpack-cli.exe", "ctxpack.exe"], z.namelist()
+    assert z.read("LICENSE") == expected
+    assert z.read("ctxpack.exe") == b"windows-gui"
+    assert z.read("ctxpack-cli.exe") == b"windows-cli"
+with tarfile.open(f"{rel}/ctxpack-v9.9.9-linux-x86_64.tar.gz") as t:
+    assert sorted(t.getnames()) == ["LICENSE", "ctxpack", "ctxpack-cli"], t.getnames()
+    assert t.extractfile("LICENSE").read() == expected
+    assert t.extractfile("ctxpack").read() == b"linux-gui"
+    assert t.extractfile("ctxpack-cli").read() == b"linux-cli"
+"#;
+    let out = Command::new("python3")
+        .args(["-c", check])
+        .arg(&rel)
+        .arg(repo.join("LICENSE"))
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "archive check failed:\n{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}

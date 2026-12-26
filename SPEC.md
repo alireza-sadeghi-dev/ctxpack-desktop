@@ -126,7 +126,7 @@ Editing files, calling AI APIs, syntax highlighting, plugins, file watching (doe
 - Ignored files are excluded from All, Git changed, and folder tri-state/selection even when shown.
 - `.opencode/opencode.jsonc` uses one explicit V2 `permissions` array (last matching rule wins) with hard denies for destructive shell/read/external actions, allowing safe git status/diff/ls-files, task git add/commit, and the cargo registry and `/tmp`; git deny rules are anchored to `git <subcommand> *` so commit messages containing subcommand words are allowed.
 - `scripts/dev-setup.sh` verifies pinned rustup-init checksums and pins Rust 1.101.0; the `skills` CLI is pinned to 1.12.2, the skill source to commit `c2991ef3275c01ff92e74e44fecd623ec6aca621`, and the installed skill hash is verified.
-- Tests cover fsmonitor hardening, secret path/content detection/redaction, restored selection sanitization, ignored bulk selection, OpenCode policy patterns, and setup pins.
+- Tests cover fsmonitor hardening, secret path/content detection/redaction, restored selection sanitization, ignored bulk selection, OpenCode policy patterns, setup pins, and release archive contents.
 - `pack::render` uses a two-space indented tree and escapes XML attributes but leaves file content raw.
 - `build.rs` reports Slint compile errors with `eprintln!` + exit instead of `unwrap`/`expect`.
 - CLI `pack` uses config settings; `--format` overrides a preset's stored format.

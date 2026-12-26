@@ -92,7 +92,7 @@ Run all tests with `cargo test -q`. Run one integration test with `cargo test --
 | `tests/paths.rs` | WSL UNC paths, local/Windows POSIX paths, `~` expansion |
 | `tests/perf.rs` | 20,000-file list, tree and select within 3 seconds |
 | `tests/secrets.rs` | Secret paths/content, redaction, false positives, ignored bulk actions, restored sanitization |
-| `tests/security.rs` | OpenCode permission rules, git bypass blocking, setup and docs pins |
+| `tests/security.rs` | OpenCode permission rules, git bypass blocking, setup and docs pins, release archives |
 | `tests/source_wsl.rs` | Local/WSL list with spaces and Persian names, pruning, tar read/missing, git hardening and changed files |
 | Unit tests in `src/` | Sorting, expansion, preview limits and errors, fresh save writes and write errors |
 | `cargo fmt --check` | Formatting |

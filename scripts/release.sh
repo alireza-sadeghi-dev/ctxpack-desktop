@@ -25,7 +25,8 @@ rm -rf dist
 mkdir -p dist/linux dist/windows dist/release
 cp target/release/ctxpack target/release/ctxpack-cli dist/linux/
 cp "target/$WIN/release/ctxpack.exe" "target/$WIN/release/ctxpack-cli.exe" dist/windows/
-cp LICENSE dist/linux/ dist/windows/
+cp LICENSE dist/linux/LICENSE
+cp LICENSE dist/windows/LICENSE
 python3 -m zipfile -c "dist/release/ctxpack-$V-windows-x86_64.zip" dist/windows/ctxpack.exe dist/windows/ctxpack-cli.exe dist/windows/LICENSE
 tar -czf "dist/release/ctxpack-$V-linux-x86_64.tar.gz" -C dist/linux ctxpack ctxpack-cli LICENSE
 (cd dist/release && sha256sum ctxpack-* > SHA256SUMS)
