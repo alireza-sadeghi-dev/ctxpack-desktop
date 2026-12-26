@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="96" viewBox="0 0 720 96">
+  <rect x="1" y="1" width="718" height="94" rx="8" fill="#0d1117" stroke="#d29922" stroke-width="2"/>
+  <path d="M46 26 L71 70 L21 70 Z" fill="#d29922" stroke="#d29922" stroke-width="4" stroke-linejoin="round"/>
+  <line x1="46" y1="42" x2="46" y2="55" stroke="#0d1117" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="46" cy="62" r="2.5" fill="#0d1117"/>
+  <g fill="#e6edf3" font-family="Segoe UI, Tahoma, Arial, sans-serif" font-size="15" text-anchor="middle">
+    <text x="394" y="41">This project was built entirely with AI, with minimal human involvement.</text>
+    <text x="394" y="63">Use it at your own risk.</text>
+  </g>
+</svg>

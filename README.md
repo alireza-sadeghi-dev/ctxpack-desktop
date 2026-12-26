@@ -1,6 +1,6 @@
 # ctxpack
 
-This project was built entirely with AI, with minimal human involvement. Use it at your own risk.
+<p align="center"><img src="docs/notice-en.svg" width="720" alt="This project was built entirely with AI, with minimal human involvement. Use it at your own risk."></p>
 
 ctxpack is a desktop app for Windows and Linux. It picks files from one or more local or WSL folders and packs them into one Markdown or XML text to paste into an AI chat. Use it when you need to send a chosen set of project files to an AI service without uploading a whole folder.
 

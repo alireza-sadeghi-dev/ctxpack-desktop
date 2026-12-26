@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="96" viewBox="0 0 720 96">
+  <rect x="1" y="1" width="718" height="94" rx="8" fill="#0d1117" stroke="#d29922" stroke-width="2"/>
+  <path d="M674 26 L699 70 L649 70 Z" fill="#d29922" stroke="#d29922" stroke-width="4" stroke-linejoin="round"/>
+  <line x1="674" y1="42" x2="674" y2="55" stroke="#0d1117" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="674" cy="62" r="2.5" fill="#0d1117"/>
+  <g fill="#e6edf3" font-family="Segoe UI, Tahoma, Arial, sans-serif" font-size="15" text-anchor="middle" direction="rtl">
+    <text x="326" y="41">این پروژه به طور کامل با هوش مصنوعی و با کمترین دخالت انسانی ساخته شده است.</text>
+    <text x="326" y="63">مسئولیت استفاده از آن بر عهده خود شماست.</text>
+  </g>
+</svg>
